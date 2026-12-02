@@ -1,5 +1,6 @@
 import {
   defaultInstanceIdForDriver,
+  providerInstanceConfigEnabledFlag,
   ProviderInstanceId,
   resolveProviderInstanceEnabled,
   type UsageAccessRequest,
@@ -41,11 +42,13 @@ import { BUILT_IN_USAGE_DRIVERS, type BuiltInUsageReadersEnv } from "../provider
 import type { ProviderDriver } from "@t3tools/provider-core/server/driver";
 import { mergeProviderInstanceEnvironment } from "@t3tools/provider-core/server/instanceEnvironment";
 import { liteLLMHomeDir } from "@t3tools/provider-core/server/litellm";
+import { expandHomePath } from "@t3tools/provider-core/server/pathExpansion";
 import type {
   ProviderUsageInstance,
   TranscriptUsageFormat,
   UsageRecord,
 } from "@t3tools/provider-core/server/usage";
+import { grokUsageFormat } from "./grokTranscriptUsage.ts";
 import {
   canonicalModelFilter,
   makeDayFormatter,
@@ -111,6 +114,7 @@ const providerRateModels = new Map(
 const transcriptFormats = new Map(
   transcriptReaders.map(({ reader }) => [reader.provider, reader.format] as const),
 );
+transcriptFormats.set("grok", grokUsageFormat);
 
 interface TranscriptSource {
   readonly provider: UsageProviderKind;
@@ -451,24 +455,66 @@ export const make = Effect.gen(function* () {
     const dirs: Array<TranscriptSource> = [];
     const pending: Array<ScannedDir> = [];
     const seen = new Set<string>();
-    for (const { driver, reader } of transcriptReaders) {
-      const { provider, format } = reader;
-      const instances = yield* usageInstances(driver, settings);
-      // The gateway reports LiteLLM spend, so a home a LiteLLM instance uses is not read twice.
-      const gatewayDirs = new Set(
-        yield* Effect.forEach(
-          (yield* Effect.forEach(
-            instances.filter((instance) => instance.launcher === "litellm"),
-            (instance) => reader.directories(instance, { awaitRefresh }),
-          )).flat(),
-          ({ dir }) => fileSystem.realPath(dir).pipe(Effect.orElseSucceed(() => dir)),
-        ),
-      );
-      const directories = yield* Effect.forEach(
-        instances.filter((instance) => instance.launcher === undefined),
-        (instance) => reader.directories(instance, { awaitRefresh }),
-      );
-      for (const { dir: directory, fileName, refreshing } of directories.flat()) {
+    const sources = yield* Effect.forEach(transcriptReaders, ({ driver, reader }) =>
+      Effect.gen(function* () {
+        const instances = yield* usageInstances(driver, settings);
+        // The gateway reports LiteLLM spend, so a home a LiteLLM instance uses is not read twice.
+        const gatewayDirs = new Set(
+          yield* Effect.forEach(
+            (yield* Effect.forEach(
+              instances.filter((instance) => instance.launcher === "litellm"),
+              (instance) => reader.directories(instance, { awaitRefresh }),
+            )).flat(),
+            ({ dir }) => fileSystem.realPath(dir).pipe(Effect.orElseSucceed(() => dir)),
+          ),
+        );
+        const directories = yield* Effect.forEach(
+          instances.filter((instance) => instance.launcher === undefined),
+          (instance) => reader.directories(instance, { awaitRefresh }),
+        );
+        return {
+          provider: reader.provider,
+          format: reader.format,
+          directories: directories.flat(),
+          gatewayDirs,
+        };
+      }),
+    );
+    // The retired ACP driver still has transcripts on disk. Honor existing usage grants.
+    const grokDirectories = yield* Effect.forEach(
+      Object.values(settings.providerInstances).filter(
+        (instance) =>
+          instance.driver === "grok" &&
+          instance.usageAccess === "allowed" &&
+          instance.enabled !== false &&
+          providerInstanceConfigEnabledFlag(instance.config) !== false &&
+          (instance.enabled === true ||
+            providerInstanceConfigEnabledFlag(instance.config) === true),
+      ),
+      (instance) =>
+        Effect.gen(function* () {
+          const environment = yield* mergeProviderInstanceEnvironment(
+            instance.environment?.filter(({ name }) => name.toUpperCase() === "GROK_HOME"),
+            hostEnvironment,
+          );
+          const home = yield* HostProcess.HomeDirectory;
+          return {
+            dir: path.resolve(
+              expandHomePath(environment.GROK_HOME?.trim() || path.join(home, ".grok"), home),
+              "sessions",
+            ),
+            fileName: "updates.jsonl",
+          };
+        }),
+    );
+    sources.push({
+      provider: "grok",
+      format: grokUsageFormat,
+      directories: grokDirectories,
+      gatewayDirs: new Set<string>(),
+    });
+    for (const { provider, format, directories, gatewayDirs } of sources) {
+      for (const { dir: directory, fileName, refreshing } of directories) {
         if (refreshing) {
           const key = `${provider}\0${directory}`;
           if (seen.has(key)) continue;

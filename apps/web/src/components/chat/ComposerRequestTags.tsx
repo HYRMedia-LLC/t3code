@@ -25,8 +25,7 @@ export const ComposerRequestTags = memo(function ComposerRequestTags(props: {
   const [open, setOpen] = useState(false);
   const [edit, setEdit] = useState<RequestTagFieldsResult | null>(null);
   const count = parseLiteLLMRequestTags(props.value).length;
-  const tooltip =
-    count > 0 ? gt("LiteLLM tags: {tags}", { tags: props.value }) : gt("Add LiteLLM tags");
+  const tooltip = count > 0 ? gt`LiteLLM tags: ${{ tags: props.value }}` : gt`Add LiteLLM tags`;
 
   const close = () => {
     if (edit && !edit.error && !sameRequestTags(edit.tags, parseLiteLLMRequestTags(props.value)))
@@ -48,13 +47,13 @@ export const ComposerRequestTags = memo(function ComposerRequestTags(props: {
         <TooltipTrigger
           render={
             <PopoverTrigger
-              render={<ComposerControl size={size} aria-label={gt("LiteLLM tags")} />}
+              render={<ComposerControl size={size} aria-label={gt`LiteLLM tags`} />}
             />
           }
         >
           <ComposerControlIcon icon={TagIcon} size={size} />
           <span data-composer-control-label className={count > 0 ? "tabular-nums" : "sr-only"}>
-            {count > 0 ? count : gt("Tags")}
+            {count > 0 ? count : gt`Tags`}
           </span>
         </TooltipTrigger>
         <TooltipPopup side="top">{tooltip}</TooltipPopup>
@@ -69,7 +68,7 @@ export const ComposerRequestTags = memo(function ComposerRequestTags(props: {
             }}
           />
           <p className="text-muted-foreground text-xs">
-            {gt("Track spend by tag in LiteLLM. All fields are optional.")}
+            {gt`Track spend by tag in LiteLLM. All fields are optional.`}
           </p>
         </div>
       </PopoverPopup>

@@ -3,13 +3,12 @@ import {
   REQUEST_TAG_MAX_CHARS,
   REQUEST_TAGS_MAX,
 } from "@t3tools/contracts";
-import { mFallback, msg } from "gt-i18n";
-import type { MFunctionType } from "gt-i18n/types";
+import { mFallback, msg, type M } from "gt-i18n";
 
 const REQUEST_TAG_FIELDS = [
-  { category: "jira", label: msg("Jira ticket"), placeholder: msg("PROJ-1234") },
-  { category: "project", label: msg("Project"), placeholder: msg("passport") },
-  { category: "env", label: msg("Environment"), placeholder: msg("dev") },
+  { category: "jira", label: msg`Jira ticket`, placeholder: msg`PROJ-1234` },
+  { category: "project", label: msg`Project`, placeholder: msg`passport` },
+  { category: "env", label: msg`Environment`, placeholder: msg`dev` },
 ] as const;
 
 type RequestTagFieldKey = (typeof REQUEST_TAG_FIELDS)[number]["category"] | "other";
@@ -39,7 +38,7 @@ const fieldOfTag = (tag: string): { key: RequestTagFieldKey; value: string } => 
 const encodeFieldValue = (key: RequestTagFieldKey, value: string) =>
   key === "other" || value.startsWith(`${key}:`) ? value : `${key}:${value}`;
 
-export function requestTagFieldRows(resolve: MFunctionType = mFallback) {
+export function requestTagFieldRows(resolve: M = mFallback) {
   return [
     ...REQUEST_TAG_FIELDS.map(({ category, label, placeholder }) => ({
       key: category,
@@ -48,8 +47,8 @@ export function requestTagFieldRows(resolve: MFunctionType = mFallback) {
     })),
     {
       key: "other" as const,
-      label: resolve(msg("Other tags")),
-      placeholder: resolve(msg("team:platform")),
+      label: resolve(msg`Other tags`),
+      placeholder: resolve(msg`team:platform`),
     },
   ];
 }

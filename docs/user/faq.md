@@ -4,7 +4,7 @@
 
 No. A harness turns an LLM into an agent (tools, execution loop, and results)—like Claude Code's Agent SDK or Codex App Server. HYR Code drives those harnesses through one fast interface; it does not work without at least one installed agent.
 
-Bring your own: Claude Code, Codex, Cursor, Grok Build, OpenCode, Google Antigravity, Kiro, Pi, Muse Code, fx, or any [ACP agent](./providers-acp.md). See [Provider setup](./install.md#providers). (Longer read: [What is a harness?](https://t3.gg/blog/post/what-is-a-harness))
+Bring your own: Claude Code, Codex, Grok Build, OpenCode, Google Antigravity, Kiro, Pi, Muse Code, fx, or any [ACP agent](./providers-acp.md). See [Provider setup](./install.md#providers). (Longer read: [What is a harness?](https://t3.gg/blog/post/what-is-a-harness))
 
 ## Why use HYR Code instead of Claude Code or the Codex app?
 
@@ -38,7 +38,7 @@ HYR Code has no app store release. Open the web app from your phone over your lo
 
 ## Will I get banned for using my subscription?
 
-HYR Code uses the same provider integrations as upstream T3 Code. The T3 Code team states that these integrations are within the terms of service of Claude Code, Codex, and Google Antigravity, and that they built the Grok Build and Cursor integrations with SpaceXAI. Everything else uses official ACP bindings. Check your provider's terms if you are unsure.
+HYR Code uses the same provider integrations as upstream T3 Code. The T3 Code team states that these integrations are within the terms of service of Claude Code, Codex, and Google Antigravity, and that they built the Grok Build integration with SpaceXAI. Everything else uses official ACP bindings. Check your provider's terms if you are unsure.
 
 ## Can I add a bunch of accounts for one provider?
 
