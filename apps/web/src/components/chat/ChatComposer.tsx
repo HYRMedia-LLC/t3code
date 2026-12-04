@@ -273,6 +273,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { assistantCitationLabel } from "@t3tools/shared/assistantCitations";
 import { assistantCitationNavigation } from "../../lib/assistantCitationNavigation";
 import { Button } from "../ui/button";
+import { closeOpenPopups } from "../ui/open-popups";
 import { Spinner } from "../ui/spinner";
 import { useManagedPolicy } from "../../state/managedPolicy";
 import { hasProviderSetup } from "./ProviderStatusBanner";
@@ -285,9 +286,12 @@ import { threadEnvironment } from "../../state/threads";
 import { useOrchestrationCommand } from "../../state/use-orchestration-command";
 import type { UnifiedSettings } from "@t3tools/contracts/settings";
 import { isVideoAttachment, type SessionPhase, type Thread } from "../../types";
-import { type ComposerPromptHistoryPosition } from "./composerPromptHistory";
+import {
+  type ComposerPromptHistory,
+  type ComposerPromptHistoryPosition,
+} from "./composerPromptHistory";
 import { usePendingUserInputDraft } from "./usePendingThreadRequests";
-import type { PendingApproval, PendingUserInput, TimelineEntry } from "../../session-logic";
+import type { PendingApproval, PendingUserInput } from "../../session-logic";
 import {
   composerRunsDraftLocally,
   resolveComposerDispatchMode,
@@ -437,7 +441,7 @@ export interface ChatComposerProps {
   activeThreadId: ThreadId | null;
   activeThread: Thread | undefined;
   activeThreadRuns: ReadonlyArray<OrchestrationV2Run>;
-  promptHistoryEntries: ReadonlyArray<TimelineEntry>;
+  readPromptHistory: () => ComposerPromptHistory;
   forceExpandedOnMobile: boolean;
   projectSelectionRequired: boolean;
 
@@ -593,7 +597,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     activeThreadId,
     activeThread,
     activeThreadRuns,
-    promptHistoryEntries,
+    readPromptHistory,
     forceExpandedOnMobile,
     projectSelectionRequired,
     phase,
@@ -710,9 +714,11 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   const applyThreadModelPick = useApplyThreadModelPick();
   const composerDraft = useComposerThreadDraft(composerDraftTarget);
   const composerDraftTargetKeyRef = useRef("");
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- publishes the committed draft target key to a ref read by async handlers
+  const committedComposerDraftTargetRef = useRef(composerDraftTarget);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- publishes the committed draft target to refs read by async handlers
   useLayoutEffect(() => {
     composerDraftTargetKeyRef.current = composerDraftTargetKey;
+    committedComposerDraftTargetRef.current = composerDraftTarget;
   });
   const questionAttachmentTarget =
     pendingUserInputs[0] && activePendingProgress?.activeQuestion
@@ -1186,6 +1192,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     targetKey: string;
     position: ComposerPromptHistoryPosition;
   } | null>(null);
+  const pendingPromptHistoryRef = useRef<{ targetKey: string } | null>(null);
   const [composerHighlightedSearchKey, setComposerHighlightedSearchKey] = useState<string | null>(
     null,
   );
@@ -1835,6 +1842,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       return;
     }
     onTypingGuardDraftChange();
+    if (textChanged) pendingPromptHistoryRef.current = null;
     promptRef.current = nextPrompt;
     setPrompt(nextPrompt);
     if (promptHistoryPositionRef.current?.position.recalled !== nextPrompt) {
@@ -2620,9 +2628,22 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     );
   };
   const submitCitationAndSendStable = useStableCallback(submitCitationAndSend);
-  // A question took the editor while a citation comment was
+  // A question or another thread took the editor while a citation comment was
   // unsaved. Keep the comment in the prompt that comes back afterward.
-  const saveCitationDraftToPrompt = (replacedValue: string, savedValue: string) => {
+  const saveCitationDraftToPrompt = (
+    replacedValue: string,
+    savedValue: string,
+    draftKey: string,
+  ) => {
+    if (draftKey !== composerDraftTargetKey) {
+      // The editor's layout effect runs before this component's, so the ref still holds the thread being left.
+      const previousTarget = committedComposerDraftTargetRef.current;
+      if (composerTargetKey(previousTarget) !== draftKey) return;
+      const live = resolveLiveComposerDraftTarget(previousTarget);
+      if (live === null || readComposerDraftPrompt(live) !== replacedValue) return;
+      setComposerDraftPrompt(live, savedValue);
+      return;
+    }
     if (replacedValue !== prompt) return;
     if (promptRef.current === replacedValue) promptRef.current = savedValue;
     setPrompt(savedValue);
@@ -2690,6 +2711,18 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       ? promptSuggestion
       : null;
 
+  const canRecallPromptHistory = useStableCallback(
+    (targetKey: string, edge: "start" | "end") =>
+      composerDraftTargetKey === targetKey &&
+      pendingUserInputs.length === 0 &&
+      composerImagesRef.current.length === 0 &&
+      composerFilesRef.current.length === 0 &&
+      composerTerminalContextsRef.current.length === 0 &&
+      composerPreviewAnnotations.length === 0 &&
+      composerReviewComments.length === 0 &&
+      composerEditorRef.current?.isCaretOnVisualEdge(edge) === true,
+  );
+
   const onComposerCommandKey = (key: string, event: KeyboardEvent, isTaskItem?: boolean) => {
     if (key === "Escape" && composerSendHeld && !event.isComposing) {
       cancelHeldSend();
@@ -2706,16 +2739,12 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       followUpBehavior,
       isSoftwareKeyboardOpen,
       isLiteralPendingAnswer,
-      pendingUserInputs,
-      promptHistoryEntries,
+      readPromptHistory,
+      canRecallPromptHistory,
+      pendingPromptHistoryRef,
       promptHistoryPositionRef,
       composerDraftTarget,
       promptRef,
-      composerImagesRef,
-      composerFilesRef,
-      composerTerminalContextsRef,
-      composerPreviewAnnotations,
-      composerReviewComments,
       composerEditorRef,
       composerMenuItemsRef,
       activeComposerMenuItemRef,
@@ -2766,7 +2795,8 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     composerReviewComments,
     composerThreadContexts,
     attachmentTargetKey,
-    isComposerDraftTargetOpen: (key) => composerDraftTargetKeyRef.current === key,
+    isComposerDraftTargetOpen: (key) =>
+      composerMountedRef.current && composerDraftTargetKeyRef.current === key,
     composerEditorRef,
     isRevertingCheckpoint: () => isRevertingCheckpointRef.current,
     pendingThreadImportsRef,
@@ -3093,6 +3123,16 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       insertAttachmentReferences,
     });
 
+  const addComposerAttachmentsAndFocus = (files: File[]) => {
+    const draftKey = attachmentTargetKeyRef.current;
+    // Inserting a chip refocuses the editor after the draft renders. Intake can finish after a
+    // switch to another chat; leave that chat's focus alone.
+    void addComposerAttachments(files).then((inserted) => {
+      const sameDraft = composerMountedRef.current && attachmentTargetKeyRef.current === draftKey;
+      if (!inserted && sameDraft) focusComposer();
+    });
+  };
+
   const onComposerCommandKeyStable = useStableCallback(onComposerCommandKey);
   const isPathQueryActiveStable = useStableCallback(
     () => resolveActiveComposerTrigger().trigger?.kind === "path",
@@ -3114,6 +3154,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     draftKey: string,
   ) => {
     const bridge = window.desktopBridge;
+    let insertedAny = false;
     for (const folder of folders) {
       const path =
         folder.path === null || typeof target === "string"
@@ -3142,8 +3183,10 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
         });
         break;
       }
+      insertedAny = true;
     }
-    focusComposer();
+    // An insert focuses the editor next frame; focusing now would write the old prompt back.
+    if (!insertedAny) focusComposer();
   };
 
   const resolveFolderTarget = () =>
@@ -3539,11 +3582,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       focusAt: (cursor: number) => {
         composerEditorRef.current?.focusAt(cursor);
       },
-      addDroppedFiles: (files: File[]) => {
-        void addComposerAttachments(files).then((inserted) => {
-          if (!inserted) focusComposer();
-        });
-      },
+      addDroppedFiles: addComposerAttachmentsAndFocus,
       attachFilesToThread: (threadRef, files) => {
         if (!composerBelongsToThread(threadRef)) return null;
         const draftKey = attachmentTargetKeyRef.current;
@@ -3661,6 +3700,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
             !element.closest("[inert]") && element.checkVisibility({ visibilityProperty: true }),
         );
         if (!trigger) return;
+        if (trigger.getAttribute("aria-expanded") !== "true") closeOpenPopups();
         trigger.focus({ preventScroll: true });
         if (command === "composer.mode") markOpenToPermissions(trigger);
         if (command === "composer.effort") markOpenToEffort(trigger);
@@ -3934,6 +3974,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
           event.target instanceof Element &&
           event.target.closest('[data-testid="composer-editor"]')
         ) {
+          pendingPromptHistoryRef.current = null;
           onTypingGuardBlur();
         }
         scheduleComposerCollapseCheck();
@@ -3996,8 +4037,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       {showComposerAttachAction ? (
         <ComposerAttachInput
           ref={composerAttachInputRef}
-          addComposerAttachments={addComposerAttachments}
-          focusComposer={focusComposer}
+          onPickFiles={addComposerAttachmentsAndFocus}
         />
       ) : null}
       <div className="relative">
@@ -4267,6 +4307,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                       activePendingIsResponding ||
                       speechInput.freezesEditor
                     }
+                    workspaceUnavailable={isChoiceOnlyPendingQuestion}
                   />
                 </ComposerContextActionsContext>
                 {showMobilePendingAnswerActions ? (

@@ -56,7 +56,7 @@ export const readTagCosts = Effect.fn("UsageService.readTagCosts")(function* (
     if (!date) continue;
     const timestamp = DateTime.toEpochMillis(date);
     const day = toDay(timestamp);
-    if (day < input.sinceDay || day > input.untilDay) continue;
+    if (day === null || day < input.sinceDay || day > input.untilDay) continue;
     if (
       input.resolution === "hour" &&
       (timestamp < Date.parse(input.sinceTime!) || timestamp >= Date.parse(input.untilTime!))

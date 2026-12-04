@@ -723,15 +723,17 @@ describe.skipIf(windowsHost)("withLiteLLMLauncher", () => {
           assert.equal(command.options.stdout, "ignore");
           attempts.push(yield* Clock.currentTimeMillis);
           const succeed = attempts.length === 2;
+          const exitCode = succeed
+            ? Deferred.await(finishRenewal).pipe(
+                Effect.andThen(Ref.set(token, makeToken(gateway, farExpiry))),
+                Effect.andThen(Ref.set(finished, true)),
+                Effect.as(ChildProcessSpawner.ExitCode(0)),
+              )
+            : Effect.succeed(ChildProcessSpawner.ExitCode(1));
           return ChildProcessSpawner.makeHandle({
             pid: ChildProcessSpawner.ProcessId(1),
-            exitCode: succeed
-              ? Deferred.await(finishRenewal).pipe(
-                  Effect.andThen(Ref.set(token, makeToken(gateway, farExpiry))),
-                  Effect.andThen(Ref.set(finished, true)),
-                  Effect.as(ChildProcessSpawner.ExitCode(0)),
-                )
-              : Effect.succeed(ChildProcessSpawner.ExitCode(1)),
+            exitCode,
+            exitStatus: Effect.map(exitCode, (code) => ({ _tag: "Exited", code })),
             isRunning: Effect.succeed(false),
             kill: () => Effect.void,
             unref: Effect.succeed(Effect.void),

@@ -1004,7 +1004,7 @@ export const make = Effect.gen(function* () {
       if (hourlyWindow !== null)
         return timestampMs >= hourlyWindow.sinceTimeMs && timestampMs < hourlyWindow.untilTimeMs;
       const localDay = toDay(timestampMs);
-      return localDay >= input.sinceDay && localDay <= input.untilDay;
+      return localDay !== null && localDay >= input.sinceDay && localDay <= input.untilDay;
     };
     const gatewayDay = (offsetDays: number, from: string) =>
       DateTime.formatIsoDateUtc(

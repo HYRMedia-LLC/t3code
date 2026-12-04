@@ -141,6 +141,8 @@ const codexAdditionalContext = () =>
 // Fork tool fields live here. agentContextBudget.json keeps upstream's values so that upstream
 // changes to it merge without a conflict.
 const FORK_MCP_TOOL_LIST_BYTES = 232;
+// The fork drops the sentence that told agents to prefer pull_request_* tools over gh or cafe.
+const FORK_INSTRUCTION_BYTES = -173;
 // "HYR Code" is one byte longer than upstream's "T3 Code" at each mention.
 const FORK_BRAND_BYTES = {
   claudeSystemAppendBytes: 4,
@@ -154,17 +156,20 @@ const layerAdvertisedTools = McpHttpServer.layerTools.pipe(
 );
 
 // Claude Code loads these tools up front instead of behind ToolSearch, outside this budget.
-it.effect("only request_secret and send_to_user ask Claude Code to load them up front", () =>
-  Effect.gen(function* () {
-    const mcp = yield* McpServer.McpServer;
-    const alwaysLoad = mcp.tools
-      .filter(({ tool }) => tool._meta?.["anthropic/alwaysLoad"] !== undefined)
-      .map(({ tool }) => [tool.name, tool._meta]);
-    expect(alwaysLoad).toEqual([
-      ["request_secret", { "anthropic/alwaysLoad": true }],
-      ["send_to_user", { "anthropic/alwaysLoad": true }],
-    ]);
-  }).pipe(Effect.provide(layerAdvertisedTools)),
+it.effect(
+  "only t3_background_wait, request_secret, and send_to_user ask Claude Code to load them up front",
+  () =>
+    Effect.gen(function* () {
+      const mcp = yield* McpServer.McpServer;
+      const alwaysLoad = mcp.tools
+        .filter(({ tool }) => tool._meta?.["anthropic/alwaysLoad"] !== undefined)
+        .map(({ tool }) => [tool.name, tool._meta]);
+      expect(alwaysLoad).toEqual([
+        ["t3_background_wait", { "anthropic/alwaysLoad": true }],
+        ["request_secret", { "anthropic/alwaysLoad": true }],
+        ["send_to_user", { "anthropic/alwaysLoad": true }],
+      ]);
+    }).pipe(Effect.provide(layerAdvertisedTools)),
 );
 
 // CI rejects a PR that raises any value above main's agentContextBudget.json, so growth
@@ -201,9 +206,13 @@ it.effect("agent context matches the committed budget", () =>
       "Set agentContextBudget.json to the measured values. Before you cut text to fit, run the evals that cover it (evals/README.md).",
     ).toEqual({
       claudeSystemAppendBytes:
-        budget.claudeSystemAppendBytes + FORK_BRAND_BYTES.claudeSystemAppendBytes,
+        budget.claudeSystemAppendBytes +
+        FORK_INSTRUCTION_BYTES +
+        FORK_BRAND_BYTES.claudeSystemAppendBytes,
       codexAdditionalContextBytes:
-        budget.codexAdditionalContextBytes + FORK_BRAND_BYTES.codexAdditionalContextBytes,
+        budget.codexAdditionalContextBytes +
+        FORK_INSTRUCTION_BYTES +
+        FORK_BRAND_BYTES.codexAdditionalContextBytes,
       mcpToolListJsonBytes:
         budget.mcpToolListJsonBytes +
         FORK_MCP_TOOL_LIST_BYTES +
