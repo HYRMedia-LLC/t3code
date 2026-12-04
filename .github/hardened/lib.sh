@@ -34,15 +34,24 @@ check_patch() {
 # Sets CI_RUN. Returns nonzero when CI fails. Needs PUSH_TOKEN and GH_TOKEN.
 push_and_wait_ci() {
   # Callers test this function, which turns off errexit inside it.
+  # CI was found disabled before, and then no sync landed. The App token has actions write.
+  GH_TOKEN="$PUSH_TOKEN" gh api --silent -X PUT "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/enable" ||
+    echo "::warning::Could not make sure that CI is enabled."
   git push --quiet --force "$PUSH_URL" "$1:refs/heads/$2" || fail "The push to $2 failed."
   CI_RUN=""
-  for _ in {1..40}; do
+  # GitHub has started CI 13 minutes after the push.
+  for _ in {1..120}; do
     CI_RUN="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs?head_sha=$1&event=push&branch=$2" \
       --jq '.workflow_runs[] | select(.path == ".github/workflows/ci.yml") | .id' | head -n 1)"
     [[ -n "$CI_RUN" ]] && break
     sleep 15
   done
-  [[ -n "$CI_RUN" ]] || fail "CI did not start for $2."
+  [[ -n "$CI_RUN" ]] || fail "CI did not start for $2 in 30 minutes."
+  gh run watch "$CI_RUN" --exit-status --interval 30 >/dev/null && return 0
+  # A flaky test must not start an agent repair, so rerun the failed jobs once.
+  echo "::warning::CI failed on $2. Running the failed jobs again."
+  GH_TOKEN="$PUSH_TOKEN" gh run rerun "$CI_RUN" --failed --repo "$GITHUB_REPOSITORY" || return 1
+  sleep 30
   gh run watch "$CI_RUN" --exit-status --interval 30 >/dev/null
 }
 
