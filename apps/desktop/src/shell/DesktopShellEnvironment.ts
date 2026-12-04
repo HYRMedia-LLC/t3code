@@ -290,7 +290,7 @@ const runCommandOutput = Effect.fn("desktop.shellEnvironment.runCommandOutput")(
   readonly shell?: boolean;
 }): Effect.fn.Return<
   string,
-  DesktopShellEnvironmentCommandTimeoutError,
+  DesktopShellEnvironmentCommandError | DesktopShellEnvironmentCommandTimeoutError,
   ChildProcessSpawner.ChildProcessSpawner
 > {
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
@@ -322,6 +322,11 @@ const runCommandOutput = Effect.fn("desktop.shellEnvironment.runCommandOutput")(
           cause,
         }),
     ),
+    // A shell that cannot start yields nothing; one that ran and failed is reported to the caller.
+    Effect.catchTags({
+      DesktopShellEnvironmentCommandError: (error) =>
+        logShellEnvironmentCommandError(error).pipe(Effect.as(["", 0] as const)),
+    }),
     Effect.filterOrFail(
       ([, exitCode]) => exitCode === 0,
       ([, exitCode]) =>
@@ -333,10 +338,6 @@ const runCommandOutput = Effect.fn("desktop.shellEnvironment.runCommandOutput")(
         }),
     ),
     Effect.map(([stdout]) => stdout),
-    Effect.catchTags({
-      DesktopShellEnvironmentCommandError: (error) =>
-        logShellEnvironmentCommandError(error).pipe(Effect.as("")),
-    }),
     Effect.forkDetach,
   );
   const output = yield* Fiber.join(fiber).pipe(
@@ -356,11 +357,17 @@ const runCommandOutput = Effect.fn("desktop.shellEnvironment.runCommandOutput")(
   });
 });
 
-const orEmptyOnTimeout = <R>(
-  effect: Effect.Effect<string, DesktopShellEnvironmentCommandTimeoutError, R>,
+const orEmptyOnFailure = <R>(
+  effect: Effect.Effect<
+    string,
+    DesktopShellEnvironmentCommandError | DesktopShellEnvironmentCommandTimeoutError,
+    R
+  >,
 ): Effect.Effect<string, never, R> =>
   effect.pipe(
     Effect.catchTags({
+      DesktopShellEnvironmentCommandError: (error) =>
+        logShellEnvironmentCommandError(error).pipe(Effect.as("")),
       DesktopShellEnvironmentCommandTimeoutError: (error) =>
         logShellEnvironmentCommandError(error).pipe(Effect.as("")),
     }),
@@ -386,7 +393,13 @@ const readLoginShellEnvironment = (
         env,
         timeout,
         terminateGrace,
-      }).pipe(Effect.map((output) => extractEnvironment(output, names)));
+      }).pipe(
+        Effect.catchTags({
+          DesktopShellEnvironmentCommandError: (error) =>
+            logShellEnvironmentCommandError(error).pipe(Effect.as("")),
+        }),
+        Effect.map((output) => extractEnvironment(output, names)),
+      );
 
 const readLaunchctlPath = (env: NodeJS.ProcessEnv) =>
   runCommandOutput({
@@ -395,7 +408,7 @@ const readLaunchctlPath = (env: NodeJS.ProcessEnv) =>
     command: "/bin/launchctl",
     args: ["getenv", "PATH"],
     timeout: LAUNCHCTL_TIMEOUT,
-  }).pipe(orEmptyOnTimeout, Effect.map(trimNonEmpty));
+  }).pipe(orEmptyOnFailure, Effect.map(trimNonEmpty));
 
 const readWindowsEnvironment = Effect.fn("desktop.shellEnvironment.readWindowsEnvironment")(
   function* (
@@ -418,7 +431,7 @@ const readWindowsEnvironment = Effect.fn("desktop.shellEnvironment.readWindowsEn
       captureWindowsEnvironmentCommand(names),
     ];
 
-    // A missing pwsh fails fast. One that timed out is installed but slow, so a later shell's
+    // A missing pwsh fails fast. One that timed out or failed is installed, so a later shell's
     // answer is only a fallback until pwsh itself answers.
     let fromFallback = false;
     let waitedForSlowShell = false;
@@ -443,6 +456,10 @@ const readWindowsEnvironment = Effect.fn("desktop.shellEnvironment.readWindowsEn
           },
         }),
         Effect.catchTags({
+          DesktopShellEnvironmentCommandError: (error) => {
+            fromFallback = true;
+            return logShellEnvironmentCommandError(error).pipe(Effect.as(""));
+          },
           DesktopShellEnvironmentCommandTimeoutError: (error) => {
             fromFallback = true;
             return logShellEnvironmentCommandError(error).pipe(Effect.as(""));
