@@ -141,8 +141,6 @@ const codexAdditionalContext = () =>
 // Fork tool fields live here. agentContextBudget.json keeps upstream's values so that upstream
 // changes to it merge without a conflict.
 const FORK_MCP_TOOL_LIST_BYTES = 232;
-// The fork drops the sentence that told agents to prefer pull_request_* tools over gh or cafe.
-const FORK_INSTRUCTION_BYTES = -173;
 // "HYR Code" is one byte longer than upstream's "T3 Code" at each mention.
 const FORK_BRAND_BYTES = {
   claudeSystemAppendBytes: 4,
@@ -206,13 +204,9 @@ it.effect("agent context matches the committed budget", () =>
       "Set agentContextBudget.json to the measured values. Before you cut text to fit, run the evals that cover it (evals/README.md).",
     ).toEqual({
       claudeSystemAppendBytes:
-        budget.claudeSystemAppendBytes +
-        FORK_INSTRUCTION_BYTES +
-        FORK_BRAND_BYTES.claudeSystemAppendBytes,
+        budget.claudeSystemAppendBytes + FORK_BRAND_BYTES.claudeSystemAppendBytes,
       codexAdditionalContextBytes:
-        budget.codexAdditionalContextBytes +
-        FORK_INSTRUCTION_BYTES +
-        FORK_BRAND_BYTES.codexAdditionalContextBytes,
+        budget.codexAdditionalContextBytes + FORK_BRAND_BYTES.codexAdditionalContextBytes,
       mcpToolListJsonBytes:
         budget.mcpToolListJsonBytes +
         FORK_MCP_TOOL_LIST_BYTES +
