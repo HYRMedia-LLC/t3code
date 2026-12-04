@@ -3,10 +3,10 @@ name: Hardened Sync
 # Merges upstream into main. Claude Code resolves conflicts and repairs a merge that fails CI, up
 # to two times. A merge that still fails stays in a pull request for a person.
 on:
-  # GitHub drops most scheduled runs of this repository and starts others hours late, so the
-  # schedule asks every hour. A run with nothing new from upstream stops before the agent starts.
+  # GitHub dropped most hourly scheduled runs of this repository, so each run starts the next one
+  # an hour later. The schedule only restarts that chain when a run is cancelled.
   schedule:
-    - cron: "17 * * * *"
+    - cron: "17 */6 * * *"
   workflow_dispatch:
 
 concurrency:
@@ -19,8 +19,25 @@ permissions:
   pull-requests: write
 
 jobs:
+  check:
+    name: Check upstream
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      behind: ${{ steps.compare.outputs.behind }}
+    steps:
+      - id: compare
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          behind="$(gh api "repos/$GITHUB_REPOSITORY/compare/main...pingdotgg:t3code:main" --jq .ahead_by)"
+          echo "Upstream commits not on main: $behind"
+          echo "behind=$behind" >>"$GITHUB_OUTPUT"
+
   merge:
     name: Merge
+    needs: check
+    if: needs.check.outputs.behind != '0'
     uses: ./.github/workflows/hardened-agent-change.yml
     with:
       task: sync
@@ -59,3 +76,19 @@ jobs:
       CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
       SYNC_APP_CLIENT_ID: ${{ secrets.SYNC_APP_CLIENT_ID }}
       SYNC_APP_PRIVATE_KEY: ${{ secrets.SYNC_APP_PRIVATE_KEY }}
+
+  # A pending run replaces an older pending run in the concurrency group, so only one chain lives.
+  next:
+    name: Start the next sync
+    needs: [check, merge, repair, repair_again]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 70
+    permissions:
+      actions: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sleep 3300
+          gh workflow run hardened-sync.yml --repo "$GITHUB_REPOSITORY" --ref main
