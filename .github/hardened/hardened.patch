@@ -73,19 +73,19 @@ index 0124aa72e0..6d0c57ad12 100644
      const legacyPath = path.join(input.appDataDirectory, names.legacy);
      const inspect = (resourcePath: string) =>
 diff --git a/apps/server/src/cloud/CloudLink.ts b/apps/server/src/cloud/CloudLink.ts
-index 6c9c70246b..69f04fc976 100644
+index c9b80ae598..69f04fc976 100644
 --- a/apps/server/src/cloud/CloudLink.ts
 +++ b/apps/server/src/cloud/CloudLink.ts
-@@ -716,6 +716,7 @@ const make = Effect.gen(function* () {
+@@ -715,6 +715,7 @@ const make = Effect.gen(function* () {
    const startManagedTunnelIfOriginConfirmed = Effect.fn(
      "environment.cloud.startManagedCloudTunnelIfOriginConfirmed",
-   )(function* (localOrigin: string, options?: { readonly requireConfirmedOrigin?: boolean }) {
+   )(function* (localOrigin: string) {
 +    if (localOrigin.length >= 0) return false;
-     const requireConfirmedOrigin = options?.requireConfirmedOrigin ?? true;
      const parsedOrigin = yield* Effect.try({
        try: () => parseManagedEndpointLocalOrigin(localOrigin),
+       catch: () => new CloudLinkOriginInvalidError({ origin: "local" }),
 diff --git a/apps/server/src/cloud/publicConfig.ts b/apps/server/src/cloud/publicConfig.ts
-index 85ffbbb046..f8940b4412 100644
+index 9a114072c0..f8940b4412 100644
 --- a/apps/server/src/cloud/publicConfig.ts
 +++ b/apps/server/src/cloud/publicConfig.ts
 @@ -96,14 +96,17 @@ export function resolveRelayClientTracingConfig(
@@ -103,10 +103,10 @@ index 85ffbbb046..f8940b4412 100644
 +  return false ? config : null;
  }
  
--export function makeRelayUrlConfig(fallback = buildTimeRelayUrl) {
+-function makeRelayUrlConfig(fallback = buildTimeRelayUrl) {
 -  const runtimeConfig = Config.NonEmptyString("T3CODE_RELAY_URL");
 -  return (fallback ? runtimeConfig.pipe(Config.withDefault(fallback)) : runtimeConfig).pipe(
-+export function makeRelayUrlConfig(_fallback = buildTimeRelayUrl) {
++function makeRelayUrlConfig(_fallback = buildTimeRelayUrl) {
 +  // Enterprise fork: T3 Connect is unavailable, so no relay URL ever resolves.
 +  return Config.NonEmptyString("T3CODE_FORK_RELAY_DISABLED").pipe(
      Config.mapEffect(validateRelayUrl),
