@@ -94,6 +94,7 @@ import {
   composerFileNeedsReattach,
   hydrateImagesFromPersisted,
   partializeComposerDraftStoreState,
+  queuedRunEditDraftId,
   useComposerDraftStore,
   DraftId,
 } from "./composerDraftStore";
@@ -952,6 +953,8 @@ describe("composerDraftStore project draft thread mapping", () => {
     const store = useComposerDraftStore.getState();
     const localThreadRef = scopeThreadRef(TEST_ENVIRONMENT_ID, threadId);
     const remoteThreadRef = scopeThreadRef(OTHER_TEST_ENVIRONMENT_ID, otherThreadId);
+    const localQueuedEditDraftId = queuedRunEditDraftId(localThreadRef, "run:local");
+    const remoteQueuedEditDraftId = queuedRunEditDraftId(remoteThreadRef, "run:remote");
     const originalRevokeObjectUrl = URL.revokeObjectURL;
     const revokeSpy = vi.fn<(url: string) => void>();
     URL.revokeObjectURL = revokeSpy;
@@ -966,6 +969,12 @@ describe("composerDraftStore project draft thread mapping", () => {
       store.addImage(localDraftId, makeImage({ id: "img-local", previewUrl: "blob:local-draft" }));
       store.setPrompt(localThreadRef, "local thread draft");
       store.setPrompt(remoteThreadRef, "remote thread draft");
+      store.setPrompt(localQueuedEditDraftId, "local queued edit");
+      store.addImage(
+        localQueuedEditDraftId,
+        makeImage({ id: "img-local-queued", previewUrl: "blob:local-queued-edit" }),
+      );
+      store.setPrompt(remoteQueuedEditDraftId, "remote queued edit");
       useComposerDraftStore.setState({
         rewindingThreadKeys: new Set([
           threadKeyFor(threadId, TEST_ENVIRONMENT_ID),
@@ -985,7 +994,10 @@ describe("composerDraftStore project draft thread mapping", () => {
       expect(next.getComposerDraft(remoteDraftId)?.prompt).toBe("remote thread draft");
       expect(next.getComposerDraft(localThreadRef)).toBeNull();
       expect(next.getComposerDraft(remoteThreadRef)?.prompt).toBe("remote thread draft");
+      expect(next.getComposerDraft(localQueuedEditDraftId)).toBeNull();
+      expect(next.getComposerDraft(remoteQueuedEditDraftId)?.prompt).toBe("remote queued edit");
       expect(revokeSpy).toHaveBeenCalledWith("blob:local-draft");
+      expect(revokeSpy).toHaveBeenCalledWith("blob:local-queued-edit");
     } finally {
       URL.revokeObjectURL = originalRevokeObjectUrl;
     }
