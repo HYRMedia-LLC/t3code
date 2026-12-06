@@ -408,7 +408,7 @@ const config: ExpoConfig = {
       {
         microphonePermission: "Allow HYR Code to use your microphone for voice input.",
         recordAudioAndroid: true,
-        enableBackgroundPlayback: false,
+        enableBackgroundPlayback: true,
         enableBackgroundRecording: false,
       },
     ],
