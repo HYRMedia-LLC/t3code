@@ -15,7 +15,7 @@
 
 ## What this fork is
 
-HYR Code is [T3 Code](https://github.com/pingdotgg/t3code) with a small set of changes on top. This page calls T3 Code "upstream". Upstream is a GUI for coding agents such as Claude Code, Codex, Cursor, and OpenCode. It runs the agents that are installed on your machine. All features of HYR Code come from upstream, except the changes in the next section.
+HYR Code is [T3 Code](https://github.com/pingdotgg/t3code) with a small set of changes on top. This page calls T3 Code "upstream". Upstream is a GUI for coding agents such as Claude Code, Codex, Grok Build, and OpenCode. It runs the agents that are installed on your machine. All features of HYR Code come from upstream, except the changes in the next section.
 
 ## What is different from upstream
 
