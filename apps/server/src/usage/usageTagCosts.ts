@@ -11,7 +11,7 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 
-import { makeDayFormatter } from "./usageAggregation.ts";
+import { makeUsageDayFormatter } from "./usageAggregation.ts";
 
 const decodeUsage = Schema.decodeUnknownOption(Schema.fromJsonString(TurnTokenUsage));
 
@@ -39,7 +39,7 @@ export const readTagCosts = Effect.fn("UsageService.readTagCosts")(function* (
         new UsageReadError({ reason: "scanFailed", detail: "Tag usage could not be read.", cause }),
     ),
   );
-  const toDay = makeDayFormatter(input.timeZone);
+  const toDay = makeUsageDayFormatter(input.timeZone);
   const totals = new Map<string, UsageTagCost>();
   for (const row of rows) {
     const provider =
