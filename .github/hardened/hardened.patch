@@ -227,7 +227,7 @@ diff --git a/apps/web/src/cloud/publicConfig.ts b/apps/web/src/cloud/publicConfi
 index ec9cf15bb7..aaf48474cc 100644
 --- a/apps/web/src/cloud/publicConfig.ts
 +++ b/apps/web/src/cloud/publicConfig.ts
-@@ -72,6 +72,8 @@ export function relayTelemetryEnabled(): boolean | null {
+@@ -91,6 +91,8 @@ export function relayTelemetryEnabled(): boolean | null {
  
  export function resolveRelayTracingConfig() {
    // The relay exporter is created during module initialization, so this must be synchronous.
@@ -236,14 +236,14 @@ index ec9cf15bb7..aaf48474cc 100644
    if (relayTelemetryEnabled() === false) {
      return null;
    }
-@@ -86,6 +88,7 @@ export function resolveRelayTracingConfig() {
+@@ -105,6 +107,7 @@ export function resolveRelayTracingConfig() {
  }
- 
- export function hasCloudPublicConfig(): boolean {
+
+ export function hasCloudPublicConfig(config = resolveCloudPublicConfig()): boolean {
 +  if (import.meta.env.MODE !== "test") return false;
-   const config = resolveCloudPublicConfig();
    if (!config.clerkPublishableKey || !config.clerkJwtTemplate || !config.relayUrl) {
      return false;
+   }
 diff --git a/packages/contracts/src/ipc.ts b/packages/contracts/src/ipc.ts
 index d323c9a26d..ed2d16445e 100644
 --- a/packages/contracts/src/ipc.ts
