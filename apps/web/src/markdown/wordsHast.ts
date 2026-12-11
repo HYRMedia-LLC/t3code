@@ -36,8 +36,15 @@ export interface MarkdownExtensions {
   readonly leadingWhitespace?: boolean;
   /** A saved file's Markdown, which must not load URLs or act: links, images and HTML are text. */
   readonly inert?: boolean;
-  /** The whole message flattened to one line of text and math, or `fallback` when empty. */
-  readonly preview?: { readonly fallback: string; readonly maxLength: number };
+  /**
+   * The whole message flattened to one line of text and math, or `fallback` when empty.
+   * `html: "text"` shows raw HTML as its source instead of dropping it.
+   */
+  readonly preview?: {
+    readonly fallback: string;
+    readonly maxLength: number;
+    readonly html?: "text";
+  };
   /** A change request's body: root-relative media resolve on its host, and references link. */
   readonly changeRequest?: {
     readonly repositoryUrl: string;
@@ -93,7 +100,7 @@ const PARAGRAPH_SCOPE = new Set([
   "template",
   "button",
 ]);
-// HTML special elements stop implicit </li> closing, except address, div, and p.
+// HTML special elements stop implicit list item closing, except address, div, and p.
 const LIST_ITEM_SCOPE = new Set(
   "applet area article aside base basefont bgsound blockquote body br button caption center col colgroup dd details dir dl dt embed fieldset figcaption figure footer form frame frameset h1 h2 h3 h4 h5 h6 head header hgroup hr html iframe img input li link listing main marquee menu meta nav noembed noframes noscript object ol param plaintext pre script search section select source style summary table tbody td template textarea tfoot th thead title tr track ul wbr xmp".split(
     " ",
@@ -226,10 +233,10 @@ function tokenize(html: string, offsetOf: (byte: number) => number): Tokenized {
       continue;
     }
     const inSvg = svgDepth > 0 || tagName === "svg";
-    if (!inSvg && tagName === "li") {
+    if (!inSvg && (tagName === "li" || tagName === "dd" || tagName === "dt")) {
       for (let index = stack.length - 1; index > 0; index--) {
         const openTag = (stack[index] as Element).tagName;
-        if (openTag === "li") {
+        if (tagName === "li" ? openTag === "li" : openTag === "dd" || openTag === "dt") {
           stack.length = index;
           break;
         }
@@ -1382,9 +1389,11 @@ export function wordsHast(text: string, options: WordsHastOptions): Root {
     codeMeta: true,
     directives: CODEX_DIRECTIVES,
     // Previews and inert Markdown drop raw HTML, as their remark plugins dropped html nodes.
-    ...(extensions.preview || extensions.inert
-      ? { skipHtml: true }
-      : { escapeHtml: options.escapeHtml }),
+    ...(extensions.preview?.html === "text"
+      ? { escapeHtml: true }
+      : extensions.preview || extensions.inert
+        ? { skipHtml: true }
+        : { escapeHtml: options.escapeHtml }),
   };
   const insights = options.insights ? insightSource(text, renderOptions) : null;
   const source = insights?.source ?? text;
