@@ -11,8 +11,10 @@ import {
 import * as Effect from "effect/Effect";
 
 import { cancelledBeforeStart } from "./RestartBackgroundNote.ts";
-import * as ProviderSessionManager from "./ProviderSessionManager.ts";
-import * as ThreadManagementService from "./ThreadManagementService.ts";
+// Type-only: RunExecutionService imports this module, and a runtime import here
+// closes a cycle through ThreadManagementService.
+import type * as ProviderSessionManager from "./ProviderSessionManager.ts";
+import type * as ThreadManagementService from "./ThreadManagementService.ts";
 
 const RETRY_MESSAGE_PREFIX = "message:auth-retry:";
 
@@ -52,9 +54,10 @@ export const retryAfterGatewayAuthRejection = Effect.fn(
   readonly threadId: ThreadId;
   readonly sourceRunId: RunId;
   readonly providerSessionId: ProviderSessionId;
+  readonly threads: ThreadManagementService.ThreadManagementService["Service"];
+  readonly providerSessions: ProviderSessionManager.ProviderSessionManagerV2["Service"];
 }) {
-  const threads = yield* ThreadManagementService.ThreadManagementService;
-  const providerSessions = yield* ProviderSessionManager.ProviderSessionManagerV2;
+  const { threads, providerSessions } = input;
   const messageId = MessageId.make(`${RETRY_MESSAGE_PREFIX}${input.sourceRunId}`);
   const projection = yield* threads.getThreadRecords(input.threadId, ["messages", "runs"], {
     messageIds: [messageId],

@@ -9,11 +9,10 @@ import {
 } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
 
 import { isGatewayAuthRejection, retryAfterGatewayAuthRejection } from "./ProviderAuthRetry.ts";
-import * as ProviderSessionManager from "./ProviderSessionManager.ts";
-import * as ThreadManagementService from "./ThreadManagementService.ts";
+import type * as ProviderSessionManager from "./ProviderSessionManager.ts";
+import type * as ThreadManagementService from "./ThreadManagementService.ts";
 
 const threadId = ThreadId.make("thread:auth-retry");
 const runId = RunId.make("run:auth-retry");
@@ -60,33 +59,33 @@ const run = (
       Parameters<ThreadManagementService.ThreadManagementService["Service"]["dispatch"]>[0]
     > = [];
     const released: Array<ProviderSessionId> = [];
-    yield* retryAfterGatewayAuthRejection({ threadId, sourceRunId: runId, providerSessionId }).pipe(
-      Effect.provide(
-        Layer.merge(
-          Layer.mock(ThreadManagementService.ThreadManagementService)({
-            getThreadRecords: (_threadId, _kinds, filter) =>
-              Effect.succeed({
-                ...records,
-                messages: records.messages.filter((message) =>
-                  filter?.messageIds?.includes(message.id),
-                ),
-              }),
-            dispatch: (command) => {
-              commands.push(command);
-              return Effect.succeed({} as never);
-            },
-          }),
-          Layer.mock(ProviderSessionManager.ProviderSessionManagerV2)({
-            keepsStartupCredentials: () => Effect.succeed(options.keepsStartupCredentials ?? true),
-            releaseIfIdle: (input) => {
-              if (options.sessionBusy === true) return Effect.succeed(false);
-              released.push(input.providerSessionId);
-              return Effect.succeed(true);
-            },
-          }),
-        ),
-      ),
-    );
+    const threads: Partial<ThreadManagementService.ThreadManagementService["Service"]> = {
+      getThreadRecords: (_threadId, _kinds, filter) =>
+        Effect.succeed({
+          ...records,
+          messages: records.messages.filter((message) => filter?.messageIds?.includes(message.id)),
+        }),
+      dispatch: (command) => {
+        commands.push(command);
+        return Effect.succeed({} as never);
+      },
+    };
+    const providerSessions: Partial<ProviderSessionManager.ProviderSessionManagerV2["Service"]> = {
+      keepsStartupCredentials: () => Effect.succeed(options.keepsStartupCredentials ?? true),
+      releaseIfIdle: (input) => {
+        if (options.sessionBusy === true) return Effect.succeed(false);
+        released.push(input.providerSessionId);
+        return Effect.succeed(true);
+      },
+    };
+    yield* retryAfterGatewayAuthRejection({
+      threadId,
+      sourceRunId: runId,
+      providerSessionId,
+      threads: threads as ThreadManagementService.ThreadManagementService["Service"],
+      providerSessions:
+        providerSessions as ProviderSessionManager.ProviderSessionManagerV2["Service"],
+    });
     return { commands, released };
   });
 
