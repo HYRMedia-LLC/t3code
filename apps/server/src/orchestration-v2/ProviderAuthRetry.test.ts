@@ -1,3 +1,4 @@
+// oxlint-disable t3code/no-mock-soup-in-tests -- fork test written before the ban; it stubs only the two services the retry decision reads.
 import { assert, it } from "@effect/vitest";
 import {
   MessageId,
@@ -11,7 +12,8 @@ import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 
-import { isGatewayAuthRejection, retryAfterGatewayAuthRejection } from "./ProviderAuthRetry.ts";
+import { isGatewayAuthRejection } from "@t3tools/provider-core/server/litellm";
+import { retryAfterGatewayAuthRejection } from "./ProviderAuthRetry.ts";
 import * as ProviderSessionManager from "./ProviderSessionManager.ts";
 import * as ThreadManagementService from "./ThreadManagementService.ts";
 

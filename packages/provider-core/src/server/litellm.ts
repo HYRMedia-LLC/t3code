@@ -11,6 +11,7 @@ import {
   type ModelCapabilities,
   type ModelSelection,
   type OrchestrationV2ProviderCapabilities,
+  type OrchestrationV2ProviderFailure,
   type ProviderInstanceId,
   type ServerProvider,
   type ServerProviderModel,
@@ -990,3 +991,14 @@ export const withLiteLLMLauncher = <Config, R, UsageR>(
   });
   return { ...driver, launchers: { ...driver.launchers, litellm: { create } } };
 };
+
+const AUTH_REJECTION_CODES = new Set(["api_error_401", "api_error_403"]);
+// Codex and OpenCode only pass the gateway's text through. LiteLLM answers an
+// expired or revoked key with "Authentication Error, ..." and HTTP 401.
+// A bare 401 or "unauthorized" is too common in tool output to count.
+const AUTH_REJECTION_TEXT =
+  /\bstatus(?:\s*code)?\b\W{0,3}40[13]\b|\b40[13]\s+(?:unauthori[sz]ed|forbidden)\b|authentication error|invalid proxy server token|token expired/i;
+
+export const isGatewayAuthRejection = (failure: OrchestrationV2ProviderFailure): boolean =>
+  (failure.code !== null && AUTH_REJECTION_CODES.has(failure.code)) ||
+  AUTH_REJECTION_TEXT.test(failure.message);
