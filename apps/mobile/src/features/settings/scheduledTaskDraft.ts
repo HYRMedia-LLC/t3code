@@ -215,6 +215,7 @@ export type ScheduledTaskDraft = {
   readonly startFromOrigin: boolean;
   readonly runtimeMode: RuntimeMode;
   readonly requestTags: ReadonlyArray<string>;
+  readonly gateScript: string;
 };
 
 function draftSignature(draft: ScheduledTaskDraft): string {
@@ -246,6 +247,7 @@ function draftSignature(draft: ScheduledTaskDraft): string {
     draft.startFromOrigin,
     draft.runtimeMode,
     draft.requestTags,
+    draft.gateScript,
   ]);
 }
 
@@ -309,6 +311,7 @@ export function createDraft(
     startFromOrigin: true,
     runtimeMode: "full-access",
     requestTags: [],
+    gateScript: "",
   };
 }
 
@@ -336,5 +339,6 @@ export function editDraft(task: ScheduledTask): ScheduledTaskDraft {
         : true,
     runtimeMode: task.runtimeMode,
     requestTags: task.requestTags ?? [],
+    gateScript: task.gateScript ?? "",
   };
 }
