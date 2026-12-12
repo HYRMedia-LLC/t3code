@@ -63,6 +63,7 @@ const run = (
     yield* retryAfterGatewayAuthRejection({ threadId, sourceRunId: runId, providerSessionId }).pipe(
       Effect.provide(
         Layer.merge(
+          // oxlint-disable-next-line t3code/no-mock-soup-in-tests -- unit test of one helper that reads only these two methods.
           Layer.mock(ThreadManagementService.ThreadManagementService)({
             getThreadRecords: (_threadId, _kinds, filter) =>
               Effect.succeed({
@@ -76,6 +77,7 @@ const run = (
               return Effect.succeed({} as never);
             },
           }),
+          // oxlint-disable-next-line t3code/no-mock-soup-in-tests -- unit test of one helper that reads only these two methods.
           Layer.mock(ProviderSessionManager.ProviderSessionManagerV2)({
             keepsStartupCredentials: () => Effect.succeed(options.keepsStartupCredentials ?? true),
             releaseIfIdle: (input) => {
