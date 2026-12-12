@@ -63,6 +63,7 @@ const run = (
     yield* retryAfterGatewayAuthRejection({ threadId, sourceRunId: runId, providerSessionId }).pipe(
       Effect.provide(
         Layer.merge(
+          // oxlint-disable-next-line t3code/no-mock-soup-in-tests -- fork test from before the ban; records which commands the retry dispatches.
           Layer.mock(ThreadManagementService.ThreadManagementService)({
             getThreadRecords: (_threadId, _kinds, filter) =>
               Effect.succeed({
@@ -76,6 +77,7 @@ const run = (
               return Effect.succeed({} as never);
             },
           }),
+          // oxlint-disable-next-line t3code/no-mock-soup-in-tests -- fork test from before the ban; drives busy and idle sessions.
           Layer.mock(ProviderSessionManager.ProviderSessionManagerV2)({
             keepsStartupCredentials: () => Effect.succeed(options.keepsStartupCredentials ?? true),
             releaseIfIdle: (input) => {
