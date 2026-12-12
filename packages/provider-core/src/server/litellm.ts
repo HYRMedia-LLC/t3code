@@ -211,6 +211,20 @@ const decodeGatewayModels = Schema.decodeUnknownOption(GatewayModels);
 export const parseLiteLLMModelIds = (stdout: string): ReadonlyArray<string> | undefined =>
   Option.getOrUndefined(decodeGatewayModels(stdout.trim()))?.map((model) => model.id);
 
+const AUTH_REJECTION_CODES = new Set(["api_error_401", "api_error_403"]);
+// Codex and OpenCode only pass the gateway's text through. LiteLLM answers an
+// expired or revoked key with "Authentication Error, ..." and HTTP 401.
+// A bare 401 or "unauthorized" is too common in tool output to count.
+const AUTH_REJECTION_TEXT =
+  /\bstatus(?:\s*code)?\b\W{0,3}40[13]\b|\b40[13]\s+(?:unauthori[sz]ed|forbidden)\b|authentication error|invalid proxy server token|token expired/i;
+
+export const isGatewayAuthRejection = (failure: {
+  readonly code: string | null;
+  readonly message: string;
+}): boolean =>
+  (failure.code !== null && AUTH_REJECTION_CODES.has(failure.code)) ||
+  AUTH_REJECTION_TEXT.test(failure.message);
+
 /**
  * `lite` explains a failed `auth print-token` on stderr, without the key. A
  * missing gateway URL shows up as a key "not for this server", because `lite`
