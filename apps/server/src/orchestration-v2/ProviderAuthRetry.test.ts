@@ -1,3 +1,4 @@
+// oxlint-disable t3code/no-mock-soup-in-tests -- fork LiteLLM test written before the ban; stubs only the two services the retry reads.
 import { assert, it } from "@effect/vitest";
 import {
   MessageId,

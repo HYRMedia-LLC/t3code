@@ -2,7 +2,6 @@ import { runRanAfter } from "@t3tools/shared/orchestrationV2ThreadError";
 import {
   CommandId,
   MessageId,
-  type OrchestrationV2ProviderFailure,
   type OrchestrationV2TurnItem,
   type ProviderSessionId,
   type RunId,
@@ -16,16 +15,9 @@ import * as ThreadManagementService from "./ThreadManagementService.ts";
 
 const RETRY_MESSAGE_PREFIX = "message:auth-retry:";
 
-const AUTH_REJECTION_CODES = new Set(["api_error_401", "api_error_403"]);
-// Codex and OpenCode only pass the gateway's text through. LiteLLM answers an
-// expired or revoked key with "Authentication Error, ..." and HTTP 401.
-// A bare 401 or "unauthorized" is too common in tool output to count.
-const AUTH_REJECTION_TEXT =
-  /\bstatus(?:\s*code)?\b\W{0,3}40[13]\b|\b40[13]\s+(?:unauthori[sz]ed|forbidden)\b|authentication error|invalid proxy server token|token expired/i;
-
-export const isGatewayAuthRejection = (failure: OrchestrationV2ProviderFailure): boolean =>
-  (failure.code !== null && AUTH_REJECTION_CODES.has(failure.code)) ||
-  AUTH_REJECTION_TEXT.test(failure.message);
+// Lives in provider-core so RunExecutionService can use it without importing
+// ThreadManagementService, which would close a module cycle through Orchestrator.
+export { isGatewayAuthRejection } from "@t3tools/provider-core/server/litellm";
 
 // Sending the message again is only safe when the failed turn changed nothing:
 // a gateway 401 normally arrives on the first model call, before any tool.
