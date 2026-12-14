@@ -123,19 +123,16 @@ export function liteLLMClaudeLaunch<Settings extends object | string | undefined
 }
 
 /**
- * `--version` goes straight to the harness: it needs no gateway, and `lite` would
- * print its routing banner, verify the key over the network and fail when signed
- * out. OpenCode: T3 passes `OPENCODE_CONFIG_CONTENT={}` by default, and `lite
- * opencode` only injects its gateway provider when that variable is unset.
+ * Run `--version` directly because `lite` checks credentials even for version probes.
+ * LiteLLM only injects gateway models when OPENCODE_CONFIG_CONTENT is unset.
+ * For the app’s compaction override, let lite call this shim once more to add
+ * the setting to its generated provider JSON without replacing user files.
  */
 export const liteLLMShimScript = (harness: LiteLLMHarness): string =>
   [
     "#!/bin/sh",
     "# Written by HYR Code for a LiteLLM provider instance. Rewritten on every start.",
     `if [ "$#" -eq 1 ] && [ "$1" = "--version" ]; then exec ${harness} --version; fi`,
-    ...(harness === "opencode"
-      ? ['if [ "${OPENCODE_CONFIG_CONTENT-}" = "{}" ]; then unset OPENCODE_CONFIG_CONTENT; fi']
-      : []),
     ...requestTagShimLines(harness),
     ...(harness === "claude"
       ? [
@@ -188,11 +185,27 @@ const requestTagShimLines = (harness: LiteLLMHarness): ReadonlyArray<string> => 
       ];
     case "opencode":
       return [
+        'if [ -n "${HYR_OPENCODE_ORIGINAL_PATH-}" ]; then',
+        '  export PATH="$HYR_OPENCODE_ORIGINAL_PATH"',
+        "  unset HYR_OPENCODE_ORIGINAL_PATH",
+        '  case "${OPENCODE_CONFIG_CONTENT-}" in',
+        `    ""|"{}") export OPENCODE_CONFIG_CONTENT='${NO_BACKGROUND_COMPACTION}' ;;`,
+        `    *) export OPENCODE_CONFIG_CONTENT='${NO_BACKGROUND_COMPACTION.slice(0, -1)},'"\${OPENCODE_CONFIG_CONTENT#\\{}" ;;`,
+        "  esac",
+        '  exec opencode "$@"',
+        "fi",
         `if ${TAGS_SET} && [ -z "\${OPENCODE_CONFIG-}" ]; then export OPENCODE_CONFIG="$(dirname "$0")/${OPENCODE_TAGS_CONFIG}"; fi`,
+        'if [ "${OPENCODE_CONFIG_CONTENT-}" = "{}" ]; then unset OPENCODE_CONFIG_CONTENT; fi',
+        `if [ "\${OPENCODE_CONFIG_CONTENT-}" = '${NO_BACKGROUND_COMPACTION}' ]; then`,
+        "  unset OPENCODE_CONFIG_CONTENT",
+        '  export HYR_OPENCODE_ORIGINAL_PATH="$PATH"',
+        '  export PATH="$(dirname "$0"):$PATH"',
+        "fi",
       ];
   }
 };
 
+const NO_BACKGROUND_COMPACTION = '{"compaction":{"background":false}}';
 const OPENCODE_TAGS_CONFIG = "opencode-request-tags.json";
 const openCodeTagsConfig = `{"provider":{"litellm":{"options":{"headers":{"x-litellm-tags":"{env:${LITELLM_REQUEST_TAGS_ENV}}"}}}}}`;
 
@@ -948,19 +961,20 @@ export const withLiteLLMLauncher = <Config, R, UsageR>(
               }),
             );
           };
-          const compactThread = runtime.compactThread;
+          const { compactThread, subscribeEvents } = runtime;
           return {
             ...runtime,
             openedRequestTags: initialTagHeader ?? "",
             events: runtime.events.pipe(Stream.mapEffect(priceEvent)),
-            ...(runtime.subscribeEvents
+            ...(subscribeEvents
               ? {
-                  subscribeEvents: runtime.subscribeEvents.pipe(
-                    Effect.map((subscription) => ({
-                      ...subscription,
-                      events: subscription.events.pipe(Stream.mapEffect(priceEvent)),
-                    })),
-                  ),
+                  subscribeEvents: (accept) =>
+                    subscribeEvents(accept).pipe(
+                      Effect.map((subscription) => ({
+                        ...subscription,
+                        events: subscription.events.pipe(Stream.mapEffect(priceEvent)),
+                      })),
+                    ),
                 }
               : {}),
             ...(compactThread === undefined

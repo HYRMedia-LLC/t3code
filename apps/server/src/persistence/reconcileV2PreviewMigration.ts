@@ -2,6 +2,7 @@ import * as Effect from "effect/Effect";
 import * as Migrator from "effect/sql/Migrator";
 import * as SqlClient from "effect/sql/SqlClient";
 
+import { reconciledForkHistory, restoreUpstreamMigrationIds } from "./forkSchema.ts";
 import PullRequestFilesViewed from "./Migrations/053_PullRequestFilesViewed.ts";
 import AutoSettleDisabledAt from "./Migrations/054_ProjectionThreadsAutoSettleDisabledAt.ts";
 
@@ -29,7 +30,7 @@ export function reconciledV2PreviewHistory(
   history: ReadonlyArray<MigrationRow>,
 ): ReadonlyArray<MigrationRow> | null {
   const previewId = v2PreviewId(history);
-  if (previewId === undefined) return history;
+  if (previewId === undefined) return reconciledForkHistory(history);
   if (previewId === "invalid") return null;
   return [
     ...history.filter((row) => row.id < 53),
@@ -56,7 +57,10 @@ export const reconcileV2PreviewMigration = Effect.fn("reconcileV2PreviewMigratio
       const previewId = v2PreviewId(
         history.map((row) => ({ id: row.migration_id, name: row.name })),
       );
-      if (previewId === undefined) return [];
+      if (previewId === undefined) {
+        yield* restoreUpstreamMigrationIds();
+        return [];
+      }
       if (previewId === "invalid") {
         return yield* new Migrator.MigrationError({
           kind: "BadState",
