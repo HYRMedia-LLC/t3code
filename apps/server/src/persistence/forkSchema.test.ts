@@ -3,7 +3,7 @@ import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
 import * as Effect from "effect/Effect";
 import * as SqlClient from "effect/sql/SqlClient";
 
-import { runMigrationsWithForkSchema } from "./forkSchema.ts";
+import { ensureForkSchema } from "./forkSchema.ts";
 import { migrationManifest, runMigrations } from "./Migrations.ts";
 
 const seedRenumberedHistory = (upstreamHead: number) =>
@@ -37,7 +37,8 @@ const assertUpstreamHistoryWithForkSchema = Effect.gen(function* () {
 describe("fork schema", () => {
   it.effect("adds fork columns to a new database without using a migration id", () =>
     Effect.gen(function* () {
-      yield* runMigrationsWithForkSchema();
+      yield* runMigrations();
+      yield* ensureForkSchema();
       yield* assertUpstreamHistoryWithForkSchema;
     }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
   );
@@ -46,9 +47,11 @@ describe("fork schema", () => {
   it.effect.each([73, 74, 75])("restores upstream ids over upstream head %i", (upstreamHead) =>
     Effect.gen(function* () {
       yield* seedRenumberedHistory(upstreamHead);
-      yield* runMigrationsWithForkSchema();
+      yield* runMigrations();
+      yield* ensureForkSchema();
       yield* assertUpstreamHistoryWithForkSchema;
-      yield* runMigrationsWithForkSchema();
+      yield* runMigrations();
+      yield* ensureForkSchema();
       yield* assertUpstreamHistoryWithForkSchema;
     }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
   );

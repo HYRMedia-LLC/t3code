@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - fixtures write executable scripts.
+// oxlint-disable effecttsgo/node-builtin-import -- fixtures write executable scripts.
 import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
@@ -234,6 +234,12 @@ if [ "$1" = "--base-url" ]; then
   shift 2
 fi
 case "$1" in
+  opencode)
+    shift
+    if [ -z "\${OPENCODE_CONFIG_CONTENT+x}" ] && [ -z "$FAKE_LITE_SKIP_SYNC" ]; then
+      export OPENCODE_CONFIG_CONTENT='{"provider":{"litellm":{"models":{"gateway-model":{}}}}}'
+    fi
+    exec opencode "$@" ;;
   version) echo "LiteLLM Proxy CLI Version: \${FAKE_LITE_VERSION:-1.106.2}" ;;
   auth)
     if [ -n "\${FAKE_LITE_RENEWED_EXPIRY-}" ]; then
@@ -266,6 +272,11 @@ const makeFixture = () => {
   NodeFS.mkdirSync(bin);
   for (const [name, body] of [
     ["lite", FAKE_LITE],
+    [
+      "opencode",
+      `#!/bin/sh
+echo "$* OPENCODE_CONFIG_CONTENT=\${OPENCODE_CONFIG_CONTENT-unset} OPENCODE_CONFIG=\${OPENCODE_CONFIG-unset}"`,
+    ],
     ["claude", '#!/bin/sh\necho "2.1.0 (Claude Code)"\n'],
   ] as const) {
     NodeFS.writeFileSync(NodePath.join(bin, name), body, { mode: 0o755 });
@@ -371,7 +382,11 @@ const makeInnerDriver = (
                   ...runtime,
                   ...runtimeOverrides,
                   events,
-                  subscribeEvents: Effect.succeed({ events, close: Effect.void }),
+                  subscribeEvents: (accept) =>
+                    Effect.succeed({
+                      events: accept ? events.pipe(Stream.filter(accept)) : events,
+                      close: Effect.void,
+                    }),
                 })),
               ),
           },
@@ -567,7 +582,7 @@ describe.skipIf(windowsHost)("withLiteLLMLauncher", () => {
             requestTagContext: { projectTitle: "Widgets", jiraIssueKeys: ["ABC-2"] },
           },
         } as unknown as ProviderAdapterV2TurnInput);
-        const subscription = yield* runtime.subscribeEvents!;
+        const subscription = yield* runtime.subscribeEvents!();
         for (const stream of [runtime.events, subscription.events]) {
           const events = yield* Stream.runCollect(stream);
           const priced = events[0];
@@ -666,17 +681,37 @@ describe.skipIf(windowsHost)("withLiteLLMLauncher", () => {
   it.live("lets lite opencode inject its gateway unless the user set an OpenCode config", () =>
     Effect.gen(function* () {
       using fixture = makeFixture();
-      const shim = NodePath.join(fixture.dir, "opencode-shim");
-      NodeFS.writeFileSync(shim, liteLLMShimScript("opencode"), { mode: 0o755 });
-      const run = (configContent: string) =>
+      const created: Array<ProviderDriverCreateInput<FakeConfig>> = [];
+      yield* createLiteLLMInstance(fixture, created, { harness: "opencode" });
+      const shim = created[0]!.config.binaryPath;
+      const run = (configContent: string, env: NodeJS.ProcessEnv = {}) =>
         spawnAndCollect(
           shim,
           ChildProcess.make(shim, ["serve"], {
-            env: { ...fixture.environment, OPENCODE_CONFIG_CONTENT: configContent },
+            env: { ...fixture.environment, OPENCODE_CONFIG_CONTENT: configContent, ...env },
           }),
+        ).pipe(Effect.map((result) => result.stdout));
+      assert.include(yield* run("{}"), "gateway-model");
+      assert.include(yield* run('{"model":"x"}'), 'OPENCODE_CONFIG_CONTENT={"model":"x"}');
+      const disabled = '{"compaction":{"background":false}}';
+      for (const env of [
+        {},
+        { LITELLM_REQUEST_TAGS: "project:billing" },
+        { OPENCODE_CONFIG: "/custom.json" },
+      ]) {
+        const output = yield* run(disabled, env);
+        assert.include(output, "serve OPENCODE_CONFIG_CONTENT=");
+        assert.include(
+          output,
+          '{"compaction":{"background":false},"provider":{"litellm":{"models":{"gateway-model":{}}}}}',
         );
-      assert.include((yield* run("{}")).stdout, "OPENCODE_CONFIG_CONTENT=unset");
-      assert.include((yield* run('{"model":"x"}')).stdout, 'OPENCODE_CONFIG_CONTENT={"model":"x"}');
+        if (env.OPENCODE_CONFIG) assert.include(output, "OPENCODE_CONFIG=/custom.json");
+        if (env.LITELLM_REQUEST_TAGS) assert.include(output, "opencode-request-tags.json");
+      }
+      assert.include(
+        yield* run(disabled, { FAKE_LITE_SKIP_SYNC: "1" }),
+        `OPENCODE_CONFIG_CONTENT=${disabled}`,
+      );
     }).pipe(Effect.scoped, Effect.provide(testServices)),
   );
 

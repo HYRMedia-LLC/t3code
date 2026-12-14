@@ -723,12 +723,32 @@ describe("source control tools", () => {
   it.effect("reads the thread's branch PR compactly, adding only the sections asked", () =>
     Effect.gen(function* () {
       const asked: Array<PullRequestRef> = [];
+      const edited = {
+        id: "edited",
+        author: null,
+        body: "Review completed",
+        createdAt: "2026-11-01T00:00:00Z",
+        editedAt: "2026-11-01T00:03:00Z",
+        url: null,
+      };
       let reviewThreadsTruncated = false;
       const harness = yield* makeHarness({
         thread: branchThread,
         pullRequests: {
           detail: (ref) => Effect.sync(() => asked.push(ref)).pipe(Effect.as(detail)),
-          activity: () => Effect.sync(() => ({ ...activity, reviewThreadsTruncated })),
+          activity: () =>
+            Effect.sync(() => ({
+              ...activity,
+              comments: [
+                { ...edited, kind: "issue-comment" as const, path: null, reviewState: null },
+              ],
+              commentCount: 1,
+              reviewThreads: activity.reviewThreads.map((thread) => ({
+                ...thread,
+                comments: [edited],
+              })),
+              reviewThreadsTruncated,
+            })),
         },
       });
       const compact = yield* harness.call("pull_request_read", {});
@@ -764,6 +784,9 @@ describe("source control tools", () => {
       });
       const commentsOnly = yield* harness.call("pull_request_read", { include: ["comments"] });
       expect(commentsOnly.conversation?.truncated).toBe(false);
+      const timestamps = { createdAt: edited.createdAt, editedAt: edited.editedAt };
+      expect(commentsOnly.conversation?.comments?.[0]).toMatchObject(timestamps);
+      expect(result.conversation?.reviewThreads?.[0]?.comments[0]).toMatchObject(timestamps);
       const threadsOnly = yield* harness.call("pull_request_read", { include: ["threads"] });
       expect(threadsOnly.conversation?.truncated).toBe(true);
     }),
@@ -1395,7 +1418,7 @@ describe("source control tools", () => {
 
     describe("in a thread whose adapter shows the request to the person", () => {
       const UNCONFIRMED =
-        "T3 Code has no approval from the person for this repository's push hooks. Nothing was pushed and no PR was opened. Call again to ask.";
+        "HYR Code has no approval from the person for this repository's push hooks. Nothing was pushed and no PR was opened. Call again to ask.";
       const question = (branch = "tools") =>
         `Push ${branch} and run this repository's hook file .husky/pre-push (contents digest-1)?`;
       /** The thread's requests, kept for an adapter that passes on what the person answered. */
