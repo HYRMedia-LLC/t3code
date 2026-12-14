@@ -69,15 +69,13 @@ summary="Upstream merged without a conflict."
 if [[ -n "$task" ]]; then
   # A conflicted lockfile cannot install. The agent resolves it and runs vp i.
   vp i || true
+  prompt="$(cat "$TOOLS/sync-prompt.md")"
   status=0
-  {
-    cat "$TOOLS/sync-prompt.md"
-    printf '\n## Task\n\n%s\n' "$task"
-    printf '\n## Fork tests\n\n%s\n' "${fork_tests:-None.}"
-  } | run_agent 2>"$OUT/agent.stderr" | tee "$OUT/agent.md" || status=$?
+  printf '%s\n\n## Task\n\n%s\n\n## Fork tests\n\n%s\n' "$prompt" "$task" "${fork_tests:-None.}" |
+    run_agent 2>"$OUT/agent.stderr" | tee "$OUT/agent.md" || status=$?
   cat "$OUT/agent.stderr" >&2
   if ((status != 0)); then
-    if grep -Eq "^You've hit your weekly limit[[:space:]]+· resets " "$OUT/agent.md" "$OUT/agent.stderr"; then
+    if grep -Eq "^You've hit your weekly limit($|[[:space:]]+·[[:space:]])" "$OUT/agent.md" "$OUT/agent.stderr"; then
       message="Claude Code hit its weekly limit. No change will land; Hardened Sync will retry on its schedule."
       echo "::warning::$message"
       printf '%s\n' "$message" >>"${GITHUB_STEP_SUMMARY:-/dev/null}"
