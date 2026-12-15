@@ -72,6 +72,7 @@ export interface RuntimePolicyV2Shape {
   readonly resolve: (input: {
     readonly thread: OrchestrationV2AppThread;
     readonly modelSelection: ModelSelection;
+    readonly includeWorkspace?: boolean;
   }) => Effect.Effect<ProviderAdapter.ProviderAdapterRuntimePolicy, RuntimePolicyV2Error>;
 }
 
@@ -176,20 +177,7 @@ export const layerFromProjectStore: Layer.Layer<
             providerInstanceId: input.modelSelection.instanceId,
             cause: "Project not found.",
           });
-        // The turn can still run in its own cwd, as a single-folder thread does.
-        const workspace = yield* workspaceFolders
-          .forThread({
-            projectId: input.thread.projectId,
-            worktreePath: input.thread.worktreePath,
-          })
-          .pipe(
-            Effect.catch((cause) =>
-              Effect.logWarning("Could not resolve the thread's tracked folders.", cause).pipe(
-                Effect.as(undefined),
-              ),
-            ),
-          );
-        return ProviderAdapter.ProviderAdapterRuntimePolicy.make({
+        const policy = {
           runtimeMode: providerRuntimeMode(input.thread.runtimeMode, supportedRuntimeModes),
           interactionMode: input.thread.interactionMode,
           cwd,
@@ -208,6 +196,24 @@ export const layerFromProjectStore: Layer.Layer<
                 },
               }
             : {}),
+        };
+        if (input.includeWorkspace === false)
+          return ProviderAdapter.ProviderAdapterRuntimePolicy.make(policy);
+        // The turn can still run in its own cwd, as a single-folder thread does.
+        const workspace = yield* workspaceFolders
+          .forThread({
+            projectId: input.thread.projectId,
+            worktreePath: input.thread.worktreePath,
+          })
+          .pipe(
+            Effect.catch((cause) =>
+              Effect.logWarning("Could not resolve the thread's tracked folders.", cause).pipe(
+                Effect.as(undefined),
+              ),
+            ),
+          );
+        return ProviderAdapter.ProviderAdapterRuntimePolicy.make({
+          ...policy,
           ...(workspace === undefined || workspace.folders.length === 0 ? {} : { workspace }),
         });
       }),

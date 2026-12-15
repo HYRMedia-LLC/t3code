@@ -25,18 +25,8 @@
   "0d4569fb5cff90e0": "Поиск новой версии…",
   "be924a534cb8ecc5": ["Доступна версия ", ["version"], ". В ней может быть исправление."],
   "72dea87608e4858d": ["Обновить до ", ["version"]],
-  "eefc6c3599168e39": [
-    "Downloading ",
-    ["version"],
-    ". HYR Code restarts when the download is done."
-  ],
-  "ef1cb9c0d016ee1b": [
-    "Downloading ",
-    ["version"],
-    " (",
-    ["percent"],
-    "%). HYR Code restarts when the download is done."
-  ],
+  "6c20f0e321c37953": ["Загрузка ", ["version"], "."],
+  "c94fd55a1205c79a": ["Загрузка ", ["version"], " (", ["percent"], "%)."],
   "542df728e6d87def": "Проверьте наличие обновлений на странице релизов.",
   "c53bda742e62e95f": "Открыть релизы",
   "370cd1598c23144f": "Your organization's managed policy stopped HYR Code from starting. Send the details below to your IT administrator.",
