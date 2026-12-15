@@ -6,6 +6,7 @@ import type {
 } from "@t3tools/contracts";
 
 import type { UsageRecord, UsageSpeed } from "@t3tools/provider-core/server/usage";
+import { bedrockModelId } from "@t3tools/shared/model";
 
 export interface TokenRates {
   readonly inputCostPerToken: number;
@@ -177,10 +178,18 @@ export function parseRateTable(document: unknown): RateTable {
 
     const key = normalizeRateKey(name);
     if (key.length === 0) continue;
-    table.set(key, {
+    const rate = {
       ...readSpeedRates(entry, standard),
       contextTiers: readContextTiers(entry, standard),
-    });
+    };
+    table.set(key, rate);
+
+    if (bedrockModelId(key) === key) {
+      for (const route of ["bedrock", "bedrock_converse"]) {
+        const qualified = `${route}/${key}`;
+        if (!table.has(qualified)) table.set(qualified, rate);
+      }
+    }
   }
 
   const aliasCandidates = new Map<string, { rate: ModelRate | null; firstParty: boolean }>();

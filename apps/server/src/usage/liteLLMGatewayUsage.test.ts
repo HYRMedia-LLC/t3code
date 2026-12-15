@@ -20,6 +20,11 @@ describe("LiteLLM gateway usage", () => {
       ["anthropic/claude-sonnet-4-5", "claude"],
       ["gpt-5.5", "codex"],
       ["openai/o3", "codex"],
+      ["bedrock/us.openai.gpt-6.1-terra", "codex"],
+      ["global.openai.gpt-6-sol", "codex"],
+      ["bedrock_mantle/openai.gpt-6-astra", "codex"],
+      ["bedrock/us.anthropic.claude-opus-5-5", "claude"],
+      ["bedrock/us.amazon.nova-pro-v1:0", "opencode"],
       ["gemini-2.5-pro", "opencode"],
     ];
     for (const [model, expected] of cases)
@@ -31,6 +36,7 @@ describe("LiteLLM gateway usage", () => {
       provider: "codex",
       timestampMs: Date.parse("2026-11-02T12:00:00Z"),
       model: "gpt-5.5",
+      modelCalls: 2,
       sessionId: "",
       totals: {
         uncachedInputTokens: 200,
