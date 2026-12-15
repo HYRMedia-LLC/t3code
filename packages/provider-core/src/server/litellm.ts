@@ -764,7 +764,7 @@ export const withLiteLLMLauncher = <Config, R, UsageR>(
       return tag;
     });
     const withLaunchEnvironment = Effect.fn("LiteLLM.withLaunchEnvironment")(function* (
-      policy: ProviderAdapter.ProviderAdapterV2RuntimePolicy,
+      policy: ProviderAdapter.ProviderAdapterRuntimePolicy,
     ) {
       const setting = yield* host.settings.get.pipe(
         Effect.map((settings) => settings.liteLLMDefaultRequestTag),
@@ -919,7 +919,7 @@ export const withLiteLLMLauncher = <Config, R, UsageR>(
             runtimePolicy: launchPolicy,
           });
           // Claude can open its process during a turn. Keep the session's tags until replacement.
-          const withSessionEnvironment = (turn: ProviderAdapter.ProviderAdapterV2TurnInput) => ({
+          const withSessionEnvironment = (turn: ProviderAdapter.ProviderAdapterTurnInput) => ({
             ...turn,
             runtimePolicy: {
               ...turn.runtimePolicy,
@@ -929,7 +929,7 @@ export const withLiteLLMLauncher = <Config, R, UsageR>(
               },
             },
           });
-          const priceEvent = (event: ProviderAdapter.ProviderAdapterV2Event) => {
+          const priceEvent = (event: ProviderAdapter.ProviderAdapterEvent) => {
             if (event.type !== "provider_turn.updated" || !event.providerTurn.turnTokenUsage)
               return Effect.succeed(event);
             const usage = event.providerTurn.turnTokenUsage;
@@ -997,7 +997,7 @@ export const withLiteLLMLauncher = <Config, R, UsageR>(
                       }),
                 ),
               ),
-          } satisfies ProviderAdapter.ProviderAdapterV2SessionRuntime;
+          } satisfies ProviderAdapter.ProviderAdapterSessionRuntime;
         }),
       },
     } satisfies ProviderInstance;

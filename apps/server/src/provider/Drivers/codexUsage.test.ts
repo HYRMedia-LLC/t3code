@@ -3,8 +3,10 @@ import { describe, expect, it } from "@effect/vitest";
 import { CodexSettings, ProviderInstanceId } from "@t3tools/contracts";
 import { totalTokens } from "@t3tools/provider-core/server/usage";
 import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 
+import * as ServerConfig from "../../config.ts";
 import * as CodexUsageHistory from "../../usage/CodexUsageHistory.ts";
 import {
   type CodexScanState,
@@ -396,7 +398,11 @@ describe("parseCodexLine", () => {
 
 const decodeCodexSettings = Schema.decodeSync(CodexSettings);
 
-it.layer(NodeServices.layer)("codexUsageReader.directories", (it) => {
+const layerDirectories = ServerConfig.layerTest(process.cwd(), { prefix: "t3-codex-usage-" }).pipe(
+  Layer.provideMerge(NodeServices.layer),
+);
+
+it.layer(layerDirectories)("codexUsageReader.directories", (it) => {
   const directories = (homePath: string, launcherHomeDir?: string) =>
     codexUsageReader.kind === "transcripts"
       ? codexUsageReader.directories(
@@ -412,6 +418,7 @@ it.layer(NodeServices.layer)("codexUsageReader.directories", (it) => {
       : Effect.die("Codex reads transcripts");
   const run = (homePath: string, launcherHomeDir?: string) =>
     directories(homePath, launcherHomeDir).pipe(
+      Effect.map((sources) => sources.map(({ dir }) => dir)),
       Effect.provideService(CodexUsageHistory.CodexUsageHistory, {
         resolve: () => Effect.die("directories never resolves tiers"),
       }),
@@ -420,12 +427,10 @@ it.layer(NodeServices.layer)("codexUsageReader.directories", (it) => {
   it.effect("reads a LiteLLM instance's sessions from the launcher home", () =>
     Effect.gen(function* () {
       expect(yield* run("", "/state/litellm/codex/home")).toEqual([
-        { dir: "/state/litellm/codex/home/sessions" },
+        "/state/litellm/codex/home/sessions",
       ]);
-      expect(yield* run("/custom", "/state/litellm/codex/home")).toEqual([
-        { dir: "/custom/sessions" },
-      ]);
-      expect(yield* run("")).toEqual([{ dir: "/env/codex/sessions" }]);
+      expect(yield* run("/custom", "/state/litellm/codex/home")).toEqual(["/custom/sessions"]);
+      expect(yield* run("")).toEqual(["/env/codex/sessions"]);
     }),
   );
 });

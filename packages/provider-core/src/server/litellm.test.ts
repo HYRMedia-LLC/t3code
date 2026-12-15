@@ -58,10 +58,10 @@ import {
   withLiteLLMLauncher,
 } from "./litellm.ts";
 import type {
-  ProviderAdapterV2OpenSessionInput,
-  ProviderAdapterV2RuntimePolicy,
-  ProviderAdapterV2SessionRuntime,
-  ProviderAdapterV2TurnInput,
+  ProviderAdapterOpenSessionInput,
+  ProviderAdapterRuntimePolicy,
+  ProviderAdapterSessionRuntime,
+  ProviderAdapterTurnInput,
 } from "./ProviderAdapter.ts";
 import * as ProviderHost from "./ProviderHost.ts";
 import { spawnAndCollect } from "./snapshotProbe.ts";
@@ -316,7 +316,7 @@ const fakeAdapter = {
   instanceId,
   driver: ProviderDriverKind.make("claudeAgent"),
   getCapabilities: () => Effect.succeed(sharedCapabilities),
-  openSession: (input: ProviderAdapterV2OpenSessionInput) =>
+  openSession: (input: ProviderAdapterOpenSessionInput) =>
     Effect.sync(
       () => void sessionTags.push(input.runtimePolicy.launchEnvironment?.LITELLM_REQUEST_TAGS),
     ).pipe(
@@ -324,9 +324,9 @@ const fakeAdapter = {
         providerSessionId: input.providerSessionId,
         events: Stream.empty,
         providerSession: { capabilities: sharedCapabilities },
-        startTurn: (turn: ProviderAdapterV2TurnInput) =>
+        startTurn: (turn: ProviderAdapterTurnInput) =>
           Effect.sync(() => void startedTurns.push(turn.modelSelection.model)),
-      } as unknown as ProviderAdapterV2SessionRuntime),
+      } as unknown as ProviderAdapterSessionRuntime),
     ),
 } as unknown as ProviderInstance["orchestrationAdapter"];
 
@@ -346,8 +346,8 @@ const farExpiry = Math.floor(Date.UTC(2099, 0, 1) / 1_000);
 
 const makeInnerDriver = (
   created: Array<ProviderDriverCreateInput<FakeConfig>>,
-  events = Stream.empty as Stream.Stream<import("./ProviderAdapter.ts").ProviderAdapterV2Event>,
-  runtimeOverrides: Partial<ProviderAdapterV2SessionRuntime> = {},
+  events = Stream.empty as Stream.Stream<import("./ProviderAdapter.ts").ProviderAdapterEvent>,
+  runtimeOverrides: Partial<ProviderAdapterSessionRuntime> = {},
 ) =>
   ({
     driverKind: ProviderDriverKind.make("claudeAgent"),
@@ -412,9 +412,9 @@ const createLiteLLMInstance = (
   options: {
     readonly settings?: ServerSettings;
     readonly harness?: LiteLLMHarness;
-    readonly events?: Stream.Stream<import("./ProviderAdapter.ts").ProviderAdapterV2Event>;
+    readonly events?: Stream.Stream<import("./ProviderAdapter.ts").ProviderAdapterEvent>;
     readonly httpClient?: HttpClient.HttpClient;
-    readonly runtimeOverrides?: Partial<ProviderAdapterV2SessionRuntime>;
+    readonly runtimeOverrides?: Partial<ProviderAdapterSessionRuntime>;
   } = {},
 ) => {
   const settings = options.settings ?? DEFAULT_SERVER_SETTINGS;
@@ -490,7 +490,7 @@ describe.skipIf(windowsHost)("withLiteLLMLauncher", () => {
     Effect.gen(function* () {
       using fixture = makeFixture();
       signIn(fixture);
-      const event: import("./ProviderAdapter.ts").ProviderAdapterV2Event = {
+      const event: import("./ProviderAdapter.ts").ProviderAdapterEvent = {
         type: "provider_turn.updated",
         driver: ProviderDriverKind.make("claudeAgent"),
         providerTurn: {
@@ -581,7 +581,7 @@ describe.skipIf(windowsHost)("withLiteLLMLauncher", () => {
             cwd: fixture.dir,
             requestTagContext: { projectTitle: "Widgets", jiraIssueKeys: ["ABC-2"] },
           },
-        } as unknown as ProviderAdapterV2TurnInput);
+        } as unknown as ProviderAdapterTurnInput);
         const subscription = yield* runtime.subscribeEvents!();
         for (const stream of [runtime.events, subscription.events]) {
           const events = yield* Stream.runCollect(stream);
@@ -842,7 +842,7 @@ describe.skipIf(windowsHost)("withLiteLLMLauncher", () => {
       yield* runtime.startTurn({
         ...session,
         attemptId: RunAttemptId.make("attempt-1"),
-      } as unknown as ProviderAdapterV2TurnInput);
+      } as unknown as ProviderAdapterTurnInput);
       const launch = liteLLMClaudeLaunch(
         {
           disableAllHooks: true,
@@ -926,7 +926,7 @@ describe.skipIf(windowsHost)("withLiteLLMLauncher", () => {
       const sessionInput = {
         providerSessionId: ProviderSessionId.make("session:litellm"),
         runtimePolicy: { cwd: null },
-      } as unknown as ProviderAdapterV2OpenSessionInput;
+      } as unknown as ProviderAdapterOpenSessionInput;
       const signedOut = yield* adapter.openSession(sessionInput).pipe(Effect.scoped, Effect.flip);
       assert.include(knownProviderFailureMessage(signedOut) ?? "", "Sign in again");
 
@@ -943,7 +943,7 @@ describe.skipIf(windowsHost)("withLiteLLMLauncher", () => {
           runtimePolicy: { cwd: null },
           modelSelection: { instanceId, model },
           providerThread: { id: "provider-thread:1" },
-        }) as unknown as ProviderAdapterV2TurnInput;
+        }) as unknown as ProviderAdapterTurnInput;
       startedTurns.length = 0;
       yield* runtime.startTurn(turn("gpt-5"));
       const removed = yield* runtime.startTurn(turn("claude-sonnet-4-5")).pipe(Effect.flip);
@@ -995,7 +995,7 @@ describe.skipIf(windowsHost)("withLiteLLMLauncher", () => {
           .openSession({
             providerSessionId: ProviderSessionId.make("session:tags"),
             runtimePolicy,
-          } as unknown as ProviderAdapterV2OpenSessionInput)
+          } as unknown as ProviderAdapterOpenSessionInput)
           .pipe(Effect.scoped);
       assert.deepEqual(sessionTags, [
         "project:feature-x,project:billing,repo:widgets,jira:PROJ-1234,jira:NEXT-2",
@@ -1030,7 +1030,7 @@ describe.skipIf(windowsHost)("withLiteLLMLauncher", () => {
                 cwd: null,
                 requestTagContext: { projectTitle: "Widgets", jiraIssueKeys: ["PROJ-1234"] },
                 ...policy,
-              } as unknown as ProviderAdapterV2RuntimePolicy),
+              } as unknown as ProviderAdapterRuntimePolicy),
             ),
           ),
         );

@@ -3,7 +3,7 @@ import {
   REQUEST_TAG_MAX_CHARS,
   REQUEST_TAGS_MAX,
 } from "@t3tools/contracts";
-import { mFallback, msg, type M } from "gt-i18n";
+import { mSource, msg, type M } from "gt-i18n";
 
 const REQUEST_TAG_FIELDS = [
   { category: "jira", label: msg`Jira ticket`, placeholder: msg`PROJ-1234` },
@@ -38,7 +38,7 @@ const fieldOfTag = (tag: string): { key: RequestTagFieldKey; value: string } => 
 const encodeFieldValue = (key: RequestTagFieldKey, value: string) =>
   key === "other" || value.startsWith(`${key}:`) ? value : `${key}:${value}`;
 
-export function requestTagFieldRows(resolve: M = mFallback) {
+export function requestTagFieldRows(resolve: M = mSource) {
   return [
     ...REQUEST_TAG_FIELDS.map(({ category, label, placeholder }) => ({
       key: category,

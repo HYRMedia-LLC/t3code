@@ -74,7 +74,7 @@ export interface ProviderInstance {
   readonly consumeResetCredit?: (
     creditId: string | undefined,
   ) => Effect.Effect<ProviderConsumeResetCreditOutcome, ProviderDriverError>;
-  readonly orchestrationAdapter: ProviderAdapter.ProviderAdapterV2["Service"];
+  readonly orchestrationAdapter: ProviderAdapter.ProviderAdapter["Service"];
   readonly textGeneration: ProviderTextGeneration;
   /** Its text generation can investigate a checkout read-only, which review guides need. */
   readonly investigatesCheckout?: boolean;
@@ -131,7 +131,7 @@ export interface ProviderDriverCreateInput<Config> {
    */
   readonly usageAccess?: Effect.Effect<boolean>;
   readonly config: Config;
-  /** Set by a launcher whose processes keep their startup key and models; see `ProviderAdapterV2.launchGeneration`. */
+  /** Set by a launcher whose processes keep their startup key and models; see `ProviderAdapter.launchGeneration`. */
   readonly launchGeneration?: Effect.Effect<string | undefined>;
 }
 
