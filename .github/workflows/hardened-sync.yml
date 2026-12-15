@@ -4,7 +4,7 @@ name: Hardened Sync
 # to two times. A merge that still fails stays in a pull request for a person.
 on:
   # GitHub dropped most hourly scheduled runs of this repository, so each run starts the next one
-  # an hour later. The schedule only restarts that chain when a run is cancelled.
+  # an hour later. The schedule restarts that chain after cancellation or a Claude weekly limit.
   schedule:
     - cron: "17 */6 * * *"
   workflow_dispatch:
@@ -81,7 +81,11 @@ jobs:
   next:
     name: Start the next sync
     needs: [check, merge, repair, repair_again]
-    if: ${{ !cancelled() }}
+    if: >-
+      ${{ !cancelled() &&
+          needs.merge.outputs.rate_limited != 'true' &&
+          needs.repair.outputs.rate_limited != 'true' &&
+          needs.repair_again.outputs.rate_limited != 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 70
     permissions:

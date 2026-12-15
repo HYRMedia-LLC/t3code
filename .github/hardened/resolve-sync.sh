@@ -8,7 +8,7 @@
 #   REPAIR_BRANCH  sync branch whose merge failed CI. Empty starts a new merge.
 #   FAILED_LOG     file with the end of each failed CI job's log, for a repair
 #   writes sync.bundle and summary.md to output-dir
-#   sets resolved=true in GITHUB_OUTPUT when there is a merge to land
+#   sets resolved=true for a merge to land, or rate_limited=true for a Claude weekly limit
 set -euo pipefail
 
 TOOLS="$(cd "$(dirname "$0")" && pwd)"
@@ -69,13 +69,23 @@ summary="Upstream merged without a conflict."
 if [[ -n "$task" ]]; then
   # A conflicted lockfile cannot install. The agent resolves it and runs vp i.
   vp i || true
-  {
-    cat "$TOOLS/sync-prompt.md"
-    printf '\n## Task\n\n%s\n' "$task"
-    printf '\n## Fork tests\n\n%s\n' "${fork_tests:-None.}"
-  } | run_agent | tee "$OUT/agent.md"
+  prompt="$(cat "$TOOLS/sync-prompt.md")"
+  status=0
+  printf '%s\n\n## Task\n\n%s\n\n## Fork tests\n\n%s\n' "$prompt" "$task" "${fork_tests:-None.}" |
+    run_agent 2>"$OUT/agent.stderr" | tee "$OUT/agent.md" || status=$?
+  cat "$OUT/agent.stderr" >&2
+  if ((status != 0)); then
+    if grep -Eq "^You've hit your weekly limit($|[[:space:]]+·[[:space:]])" "$OUT/agent.md" "$OUT/agent.stderr"; then
+      message="Claude Code hit its weekly limit. No change will land; Hardened Sync will retry on its schedule."
+      echo "::warning::$message"
+      printf '%s\n' "$message" >>"${GITHUB_STEP_SUMMARY:-/dev/null}"
+      echo "rate_limited=true" >>"${GITHUB_OUTPUT:-/dev/null}"
+      exit 0
+    fi
+    exit "$status"
+  fi
   summary="$(cat "$OUT/agent.md")"
-  rm -f "$OUT/agent.md" "$LOG_COPY"
+  rm -f "$OUT/agent.md" "$OUT/agent.stderr" "$LOG_COPY"
 fi
 
 # git add -u leaves out stray files, and it stages deletions that a resolution made.

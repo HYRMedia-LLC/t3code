@@ -38,6 +38,9 @@ on:
       SYNC_APP_PRIVATE_KEY:
         required: true
     outputs:
+      rate_limited:
+        description: "Claude Code reported a weekly limit during sync"
+        value: ${{ jobs.change.outputs.rate_limited }}
       failed_ci:
         description: "CI run that failed on the change, when a repair can follow"
         value: ${{ jobs.land.outputs.failed_ci }}
@@ -60,6 +63,7 @@ jobs:
       contents: read
     outputs:
       resolved: ${{ steps.change.outputs.resolved }}
+      rate_limited: ${{ steps.change.outputs.rate_limited }}
     steps:
       # No credential on disk. actions/checkout cannot do this here: removing its credential runs
       # git submodule foreach, which fails on the .repos gitlinks. The repository is public.
