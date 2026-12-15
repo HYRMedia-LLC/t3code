@@ -1,4 +1,5 @@
 import type { ServerProviderUsageLimits, TurnTokenUsage } from "@t3tools/contracts";
+import { bedrockModelId } from "@t3tools/shared/model";
 import * as Effect from "effect/Effect";
 import * as DateTime from "effect/DateTime";
 import * as Option from "effect/Option";
@@ -59,7 +60,7 @@ const decodeDailyActivity = Schema.decodeUnknownEffect(DailyActivity);
 
 export interface LiteLLMUsage {
   readonly limits: ServerProviderUsageLimits;
-  readonly rates: ReadonlyMap<string, typeof Rates.Type>;
+  readonly rates: ReadonlyMap<string, typeof Rates.Type | null>;
 }
 
 /** One day and model or tag of gateway spend; days are the gateway's UTC days. */
@@ -223,16 +224,28 @@ export const readLiteLLMUsage = Effect.fn("LiteLLM.readUsage")(function* (
                   },
                 ],
         });
-  const rates = new Map<string, typeof Rates.Type>();
-  const seen = new Set<string>();
-  for (const model of Option.getOrUndefined(models)?.data ?? []) {
-    // Multiple deployments can bill the same alias at different rates.
-    if (seen.has(model.model_name)) rates.delete(model.model_name);
-    else rates.set(model.model_name, model.model_info);
-    seen.add(model.model_name);
+  const rates = new Map<string, typeof Rates.Type | null>();
+  for (const { model_name, model_info } of Option.getOrUndefined(models)?.data ?? []) {
+    rates.set(model_name, rates.has(model_name) ? null : model_info);
   }
   return { limits, rates } satisfies LiteLLMUsage;
 });
+
+function gatewayRate(model: string, rates: LiteLLMUsage["rates"]) {
+  const exact = rates.get(model);
+  if (exact !== undefined) return exact;
+
+  const id = bedrockModelId(model);
+  if (!id) return undefined;
+  let match: typeof Rates.Type | undefined;
+  for (const name of [id, `bedrock/${id}`, `bedrock_converse/${id}`]) {
+    const candidate = rates.get(name);
+    if (candidate === undefined) continue;
+    if (candidate === null || match) return undefined;
+    match = candidate;
+  }
+  return match;
+}
 
 export function priceLiteLLMTurn(
   usage: TurnTokenUsage,
@@ -240,7 +253,7 @@ export function priceLiteLLMTurn(
 ): number | undefined {
   if (usage.usageStatus !== "complete" || usage.localCommand || usage.models?.length !== 1)
     return undefined;
-  const rate = rates.get(usage.models[0]!);
+  const rate = gatewayRate(usage.models[0]!, rates);
   if (!rate) return undefined;
   const cached = usage.cachedInputTokens ?? 0;
   const created = usage.cacheCreationTokens ?? 0;

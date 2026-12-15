@@ -197,6 +197,26 @@ describe("usage pricing", () => {
     );
   });
 
+  it("uses the full Bedrock model ID only when the qualified rate is absent", () => {
+    const table = parseRateTable({
+      "anthropic.claude-opus-5-5": rate(4e-6),
+      "bedrock_converse/us.anthropic.claude-opus-5-5": rate(6e-6),
+      "us.anthropic.claude-opus-5-5": rate(5e-6),
+      "us.openai.gpt-6.1-terra": rate(1.1e-6),
+      "bedrock_mantle/us.openai.gpt-6.1-terra": rate(3e-6),
+      "reseller/eu.anthropic.claude-opus-5-5": rate(7e-6),
+    });
+
+    const inputRate = (model: string) => lookupRate(table, model)?.inputCostPerToken;
+    expect(inputRate("bedrock/us.anthropic.claude-opus-5-5")).toBe(5e-6);
+    expect(inputRate("bedrock_converse/us.anthropic.claude-opus-5-5")).toBe(6e-6);
+    expect(inputRate("bedrock/us.openai.gpt-6.1-terra")).toBe(1.1e-6);
+    expect(inputRate("bedrock_converse/us.openai.gpt-6.1-terra")).toBe(1.1e-6);
+    expect(inputRate("bedrock_mantle/us.openai.gpt-6.1-terra")).toBe(3e-6);
+    expect(lookupRate(table, "bedrock/eu.anthropic.claude-opus-5-5")).toBeNull();
+    expect(lookupRate(table, "bedrock/claude-opus-5-5")).toBeNull();
+  });
+
   it("prices a bare name at the model maker's rate when a reseller marks it up", () => {
     const reseller = { "kyma/gemini-4-argon": rate(5.4e-6) };
     const makers = {

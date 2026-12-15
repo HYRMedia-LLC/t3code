@@ -384,6 +384,12 @@ export function codexModelFamily(slug: string): string {
   return slug.startsWith("openai.gpt-") ? slug.slice("openai.".length) : slug;
 }
 
+export function bedrockModelId(model: string): string | undefined {
+  return /^(?:bedrock(?:_converse)?\/)?((?:[a-z-]+\.)?(?:anthropic|openai)\.[^/]+)$/.exec(
+    model,
+  )?.[1];
+}
+
 export function formatModelSlugName(slug: string): string {
   const separator = slug.lastIndexOf("/") + 1;
   const prefix = slug.slice(0, separator);

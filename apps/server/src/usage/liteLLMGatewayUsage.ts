@@ -42,7 +42,7 @@ function liteLLMUsageInstances(settings: ServerSettings): LiteLLMUsageInstance[]
 export function gatewayModelProvider(model: string): UsageProviderKind {
   const name = model.toLowerCase();
   if (name.includes("claude")) return "claude";
-  if (/(^|\/)(gpt|o\d|codex)/.test(name)) return "codex";
+  if (/(^|\/)(gpt|o\d|codex)/.test(name) || /(^|[/.])openai\.gpt/.test(name)) return "codex";
   return "opencode";
 }
 
@@ -56,6 +56,7 @@ export function gatewayRecord(row: LiteLLMSpend, provider: UsageProviderKind): U
     provider,
     timestampMs: gatewayDayTimestamp(row.day),
     model: row.name,
+    ...(row.requests > 1 ? { modelCalls: row.requests } : {}),
     sessionId: "",
     totals: {
       // LiteLLM counts cache reads and writes inside prompt tokens.

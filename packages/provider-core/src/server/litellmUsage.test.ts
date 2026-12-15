@@ -71,6 +71,12 @@ describe("LiteLLM usage", () => {
         const result = yield* readLiteLLMUsage("https://gateway.example", "secret", checkedAt);
         assert.equal(result.limits.unavailable?.reason, "probeFailed");
         assert.isUndefined(priceLiteLLMTurn(usage, result.rates));
+        for (const model of [
+          "us.openai.gpt-6.3-astra",
+          "bedrock_converse/us.openai.gpt-6.3-astra",
+        ]) {
+          assert.isUndefined(priceLiteLLMTurn({ ...usage, models: [model] }, result.rates));
+        }
         assert.equal(priceLiteLLMTurn({ ...usage, models: ["free"] }, result.rates), 0);
       }).pipe(
         Effect.provideService(
@@ -87,6 +93,9 @@ describe("LiteLLM usage", () => {
                           model_name: "private-model",
                           model_info: rates,
                         })),
+                        { model_name: "us.openai.gpt-6.3-astra", model_info: rates },
+                        { model_name: "us.openai.gpt-6.3-astra", model_info: rates },
+                        { model_name: "bedrock/us.openai.gpt-6.3-astra", model_info: rates },
                         {
                           model_name: "free",
                           model_info: Object.fromEntries(Object.keys(rates).map((key) => [key, 0])),
@@ -113,6 +122,30 @@ describe("LiteLLM usage", () => {
     assert.isUndefined(
       priceLiteLLMTurn(usage, new Map([["private-model", { input_cost_per_token: 0.1 }]])),
     );
+  });
+
+  it("prices only unambiguous Bedrock model aliases and prefers the exact gateway name", () => {
+    const price = (model: string, ...names: string[]) =>
+      priceLiteLLMTurn({ ...usage, models: [model] }, new Map(names.map((name) => [name, rates])));
+    const regional = "us.openai.gpt-6.1-terra";
+    assert.closeTo(price(regional, "bedrock/us.openai.gpt-6.1-terra")!, 0.00269, 1e-10);
+    assert.closeTo(
+      price("bedrock/us.openai.gpt-6.3-astra", "us.openai.gpt-6.3-astra")!,
+      0.00269,
+      1e-10,
+    );
+    assert.closeTo(price(`bedrock_converse/${regional}`, regional)!, 0.00269, 1e-10);
+    assert.isUndefined(price("bedrock/private-model", "private-model"));
+    assert.isUndefined(price("bedrock/openai.gpt-5.5", "gpt-5.5"));
+    assert.isUndefined(price(regional, "bedrock/eu.openai.gpt-6.1-terra"));
+    assert.isUndefined(price(regional, "openai.gpt-6.1-terra"));
+    assert.isUndefined(price("openai.gpt-5.5", "bedrock_mantle/openai.gpt-5.5"));
+    assert.isUndefined(price(regional, `bedrock/${regional}`, `bedrock_converse/${regional}`));
+    const prices = new Map([
+      [`bedrock/${regional}`, { ...rates, output_cost_per_token: 1 }],
+      [regional, rates],
+    ]);
+    assert.closeTo(priceLiteLLMTurn({ ...usage, models: [regional] }, prices)!, 0.00269, 1e-10);
   });
 
   const day = (date: string, breakdown: Record<string, Record<string, number>>, key: string) => ({

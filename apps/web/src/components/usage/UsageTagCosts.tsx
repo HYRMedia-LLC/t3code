@@ -1,4 +1,10 @@
-import type { UsageGatewayTagCost, UsageProviderKind, UsageTagCost } from "@t3tools/contracts";
+import {
+  isCategorizedLiteLLMRequestTag,
+  type UsageGatewayTagCost,
+  type UsageProviderKind,
+  type UsageTagCost,
+} from "@t3tools/contracts";
+import { groupBy } from "effect/Array";
 import { msg, useGT, useMessages } from "gt-react";
 import type { MessageResolver } from "../../i18n/messages";
 import { useState } from "react";
@@ -18,16 +24,15 @@ const HiddenTags = Schema.Array(Schema.String);
 interface TagRow {
   readonly key: string;
   readonly tag: string;
+  readonly prefix: string;
   readonly provider?: UsageProviderKind;
   readonly costUsd: number;
   readonly cost: string;
   readonly counts: readonly string[];
 }
 
-const tagKind = (tag: string) => {
-  const separator = tag.indexOf(":");
-  return separator > 0 ? tag.slice(0, separator) : "other";
-};
+const tagPrefix = (tag: string) =>
+  isCategorizedLiteLLMRequestTag(tag) ? tag.slice(0, tag.indexOf(":") + 1) : "";
 
 function gatewayTagRows(rows: readonly UsageGatewayTagCost[]): TagRow[] {
   const totals = new Map<string, { costUsd: number; requests: number }>();
@@ -38,21 +43,21 @@ function gatewayTagRows(rows: readonly UsageGatewayTagCost[]): TagRow[] {
       requests: previous.requests + row.requests,
     });
   }
-  return [...totals]
-    .map(([tag, { costUsd, requests }]) => ({
-      key: tag,
-      tag,
-      costUsd,
-      cost: formatUsd(costUsd),
-      counts: [formatCount(requests)],
-    }))
-    .toSorted((a, b) => b.costUsd - a.costUsd || a.tag.localeCompare(b.tag));
+  return [...totals].map(([tag, { costUsd, requests }]) => ({
+    key: tag,
+    tag,
+    prefix: tagPrefix(tag),
+    costUsd,
+    cost: formatUsd(costUsd),
+    counts: [formatCount(requests)],
+  }));
 }
 
 function estimateTagRows(rows: readonly UsageTagCost[], m: MessageResolver): TagRow[] {
   return rows.map((row) => ({
     key: JSON.stringify([row.provider, row.tag]),
     tag: row.tag,
+    prefix: tagPrefix(row.tag),
     provider: row.provider,
     costUsd: row.costUsd,
     cost:
@@ -86,17 +91,30 @@ export function UsageTagCosts({
   const countHeadings = fromGateway ? [gt`Requests`] : [gt`Priced turns`, gt`Unpriced`];
   const hidden = new Set(hiddenTags);
   const tags = [...new Set(rows.map((row) => row.tag))].toSorted();
-  const kinds = [...new Set(tags.map(tagKind))].toSorted();
+  const prefixes = new Set(rows.map((row) => row.prefix));
+  const labels = new Map([
+    ["project:", gt`Project`],
+    ["repo:", gt`Repository`],
+    ["jira:", gt`Jira ticket`],
+    ["env:", gt`Environment`],
+  ]);
+  for (const prefix of [...prefixes].toSorted()) {
+    if (prefix && !labels.has(prefix)) labels.set(prefix, prefix.slice(0, -1));
+  }
+  labels.set("", gt`Other tags`);
+  const categories = [...labels].filter(([prefix]) => prefixes.has(prefix));
   const providers = PROVIDER_ORDER.filter((value) => rows.some((row) => row.provider === value));
   const query = search.trim().toLowerCase();
   const matching = rows.filter(
     (row) =>
       !hidden.has(row.tag) &&
-      (kind === ALL || tagKind(row.tag) === kind) &&
+      (kind === ALL || row.prefix === kind) &&
       (fromGateway || provider === ALL || row.provider === provider) &&
       row.tag.toLowerCase().includes(query),
   );
-  const peak = matching.reduce((max, row) => Math.max(max, row.costUsd), 0);
+  matching.sort((a, b) => b.costUsd - a.costUsd || a.tag.localeCompare(b.tag));
+  const peak = matching[0]?.costUsd ?? 0;
+  const groups = groupBy(matching.slice(0, 100), (row) => row.prefix);
   const hiddenCount = tags.filter((tag) => hidden.has(tag)).length;
   const toggleTag = (tag: string, shown: boolean) =>
     setHiddenTags((previous) =>
@@ -112,13 +130,15 @@ export function UsageTagCosts({
         <div className="flex flex-wrap items-center gap-1">
           <Select value={kind} onValueChange={(value) => setKind(value ?? ALL)}>
             <SelectTrigger aria-label={gt`Tag type`} size="compact" className="w-auto min-w-0">
-              <SelectValue>{kind === ALL ? gt`All types` : kind}</SelectValue>
+              <SelectValue>
+                {kind === ALL ? gt`All types` : (labels.get(kind) ?? kind.slice(0, -1))}
+              </SelectValue>
             </SelectTrigger>
             <SelectPopup align="end" alignItemWithTrigger={false}>
               <SelectItem value={ALL}>{gt`All types`}</SelectItem>
-              {kinds.map((value) => (
+              {categories.map(([value, label]) => (
                 <SelectItem key={value} value={value}>
-                  {value}
+                  {label}
                 </SelectItem>
               ))}
             </SelectPopup>
@@ -217,39 +237,56 @@ export function UsageTagCosts({
                 ))}
               </tr>
             </thead>
-            <tbody>
-              {matching.slice(0, 100).map((row) => (
-                <tr key={row.key} className="border-b border-border/50">
-                  <td className="min-w-32 py-3">
-                    <span className="break-all font-mono text-xs">{row.tag}</span>
-                    <div className="mt-1 h-1 rounded-full bg-muted" aria-hidden>
-                      <div
-                        className="h-full rounded-full bg-primary"
-                        style={{ width: `${peak === 0 ? 0 : (row.costUsd / peak) * 100}%` }}
-                      />
-                    </div>
-                  </td>
-                  {row.provider === undefined ? null : (
-                    <td className="px-3 text-xs text-muted-foreground">
-                      {PROVIDER_PRESENTATION[row.provider].label}
-                    </td>
-                  )}
-                  <td className="text-right tabular-nums">{row.cost}</td>
-                  {row.counts.map((value, index) => (
-                    <td
-                      key={countHeadings[index]}
-                      className={
-                        index === 0
-                          ? "ps-3 text-right tabular-nums"
-                          : "ps-3 text-right tabular-nums text-muted-foreground"
-                      }
+            {categories.map(([prefix, label]) => {
+              const group = groups[prefix];
+              if (!group) return null;
+              return (
+                <tbody key={prefix}>
+                  <tr>
+                    <th
+                      scope="rowgroup"
+                      colSpan={fromGateway ? 3 : 5}
+                      className="break-all pt-4 pb-1 text-start font-medium"
                     >
-                      {value}
-                    </td>
+                      {label}
+                    </th>
+                  </tr>
+                  {group.map((row) => (
+                    <tr key={row.key} className="border-b border-border/50">
+                      <td className="min-w-32 py-3">
+                        <span className="break-all font-mono text-xs">
+                          {row.tag.slice(prefix.length)}
+                        </span>
+                        <div className="mt-1 h-1 rounded-full bg-muted" aria-hidden>
+                          <div
+                            className="h-full rounded-full bg-primary"
+                            style={{ width: `${peak === 0 ? 0 : (row.costUsd / peak) * 100}%` }}
+                          />
+                        </div>
+                      </td>
+                      {row.provider === undefined ? null : (
+                        <td className="px-3 text-xs text-muted-foreground">
+                          {PROVIDER_PRESENTATION[row.provider].label}
+                        </td>
+                      )}
+                      <td className="text-right tabular-nums">{row.cost}</td>
+                      {row.counts.map((value, index) => (
+                        <td
+                          key={countHeadings[index]}
+                          className={
+                            index === 0
+                              ? "ps-3 text-right tabular-nums"
+                              : "ps-3 text-right tabular-nums text-muted-foreground"
+                          }
+                        >
+                          {value}
+                        </td>
+                      ))}
+                    </tr>
                   ))}
-                </tr>
-              ))}
-            </tbody>
+                </tbody>
+              );
+            })}
           </table>
           {matching.length > 100 ? (
             <p className="pt-2 text-xs text-muted-foreground">
