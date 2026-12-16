@@ -88,6 +88,7 @@ import { OrchestratorToolkit } from "../../mcp/toolkits/orchestrator/tools.ts";
 import { PreviewControlsToolkit } from "../../mcp/toolkits/previewControls/tools.ts";
 import { ProjectToolkit } from "../../mcp/toolkits/project/tools.ts";
 import { ThemeToolkit } from "../../mcp/toolkits/theme/tools.ts";
+import { HomeWidgetToolkit } from "../../mcp/toolkits/homeWidgets/tools.ts";
 import { ThreadToolkit } from "../../mcp/toolkits/thread/tools.ts";
 import { WorktreeToolkit } from "../../mcp/toolkits/worktree/tools.ts";
 import * as PortScanner from "../../preview/PortScanner.ts";
@@ -754,6 +755,7 @@ describe("ClaudeAdapter query policy, launch args, MCP config & redaction", () =
       ...Object.values(ProjectToolkit.tools),
       ...Object.values(EnvironmentToolkit.tools),
       ...Object.values(ThemeToolkit.tools),
+      ...Object.values(HomeWidgetToolkit.tools),
       ...Object.values(PreviewControlsToolkit.tools),
       ...Object.values(HtmlToolkit.tools),
       ...Object.values(MessageToolkit.tools),
@@ -5155,6 +5157,7 @@ describe("ClaudeAdapter streaming, thinking, tool outputs, errors, usage & compa
         for (const row of [
           {
             toolName: "Edit",
+            operation: "edit" as const,
             toolInput: {
               file_path: "/workspace/src/math.ts",
               old_string: "  return a - b;",
@@ -5187,6 +5190,7 @@ describe("ClaudeAdapter streaming, thinking, tool outputs, errors, usage & compa
           },
           {
             toolName: "Write",
+            operation: "create" as const,
             toolInput: { file_path: "/workspace/notes.md", content: "# Notes\n\nShip it.\n" },
             toolUseResult: {
               type: "create",
@@ -5197,7 +5201,7 @@ describe("ClaudeAdapter streaming, thinking, tool outputs, errors, usage & compa
               userModified: false,
             },
             diffStr:
-              "--- /dev/null\n+++ /workspace/notes.md\n@@ -0,0 +1,3 @@\n+# Notes\n+\n+Ship it.\n",
+              "diff --git a//workspace/notes.md b//workspace/notes.md\nnew file mode 100644\n--- /dev/null\n+++ /workspace/notes.md\n@@ -0,0 +1,3 @@\n+# Notes\n+\n+Ship it.\n",
           },
         ]) {
           yield* Effect.scoped(
@@ -5215,7 +5219,11 @@ describe("ClaudeAdapter streaming, thinking, tool outputs, errors, usage & compa
               ]);
               yield* h.awaitTerminal(1);
               const item = h.harness.turnItems().find((i) => i.nativeItemRef?.nativeId === id);
-              assert.equal(item?.type === "file_change" ? item.diffStr : undefined, row.diffStr);
+              assert.deepInclude(item, {
+                type: "file_change",
+                operation: row.operation,
+                diffStr: row.diffStr,
+              });
             }),
           );
         }
@@ -5606,11 +5614,12 @@ describe("ClaudeAdapter streaming, thinking, tool outputs, errors, usage & compa
       sdkResetSeconds: 60,
     },
     {
-      name: "429 proxy outer vs nested cooldown",
+      name: "429 proxy outer vs nested cooldown with an undated account rejection",
       status: 429,
       cooldown: "outer",
       seconds: 60,
       proxy: true,
+      sdkResetSeconds: null,
       result:
         "API Error: Request rejected (429) · All credentials for model claude-opus-5-5 are cooling down (reset after 1m) (last error: All credentials for model upstream are cooling down (reset after 1h))",
     },
@@ -5649,7 +5658,11 @@ describe("ClaudeAdapter streaming, thinking, tool outputs, errors, usage & compa
               F.rateLimit({
                 status: "rejected",
                 rateLimitType: "five_hour",
-                resetsAt: DateTime.toEpochMillis(now) / 1000 + row.sdkResetSeconds,
+                ...(row.sdkResetSeconds === null
+                  ? {}
+                  : {
+                      resetsAt: DateTime.toEpochMillis(now) / 1000 + row.sdkResetSeconds,
+                    }),
               }),
             ]
           : []),
@@ -5669,12 +5682,21 @@ describe("ClaudeAdapter streaming, thinking, tool outputs, errors, usage & compa
         row.seconds > 0 || row.proxy ? "usage_limit" : "provider_error",
       );
       if (row.seconds > 0) {
-        assert.equal(
-          terminal.failure.resetAt,
-          DateTime.formatIso(
-            DateTime.makeUnsafe(DateTime.toEpochMillis(now) + row.seconds * 1_000),
-          ),
+        const modelReset = DateTime.formatIso(
+          DateTime.makeUnsafe(DateTime.toEpochMillis(now) + row.seconds * 1_000),
         );
+        if (row.proxy) {
+          assert.equal(terminal.modelCooldown?.resetAt, modelReset);
+          assert.equal(
+            terminal.modelCooldown?.accountResetAt,
+            row.sdkResetSeconds != null
+              ? DateTime.formatIso(
+                  DateTime.makeUnsafe(DateTime.toEpochMillis(now) + row.sdkResetSeconds * 1000),
+                )
+              : row.sdkResetSeconds,
+          );
+        }
+        assert.equal(terminal.failure.resetAt, row.sdkResetSeconds === null ? null : modelReset);
       } else {
         assert.equal(terminal.failure.resetAt, row.proxy ? null : undefined);
       }
@@ -8796,9 +8818,33 @@ describe("ClaudeAdapter subagents, workflows & native goals", () => {
         F.taskNotification({ taskId: TASK_ID, toolUseId: TOOL_USE_ID, summary: "Still auditing." }),
       ]);
       yield* h.awaitContinuation(1);
+      yield* h.harness.awaitEventOf("subagent.updated", (e) => e.subagent.status === "completed");
+      // A delegated task must not settle between the subagent's end and its wake's run.
+      const events = h.harness.events();
+      const completedAt = events.findIndex(
+        (e) => e.type === "subagent.updated" && e.subagent.status === "completed",
+      );
+      const owedAt = events.findIndex(
+        (e) =>
+          e.type === "provider_thread.updated" &&
+          e.providerThread.pendingBackgroundTasks?.some(
+            (t) => t.taskId === TASK_ID && t.kind === "background_task",
+          ) === true,
+      );
+      assert.isAtLeast(owedAt, 0);
+      assert.isBelow(owedAt, completedAt);
+      // The ended Agent's owed wake must not read as a running subagent.
+      assert.isFalse(
+        events.some(
+          (e) =>
+            e.type === "provider_thread.updated" &&
+            e.providerThread.pendingBackgroundTasks?.some((t) => t.kind === "subagent") === true,
+        ),
+      );
       yield* h.claude.emit(F.result({ result: "The auditor finished." }));
       yield* h.startWakeTurn("Background task completed.", { providerTurnOrdinal: 2 });
       yield* h.awaitTerminal(2);
+      assert.isFalse(h.publishedRoster().some((t) => t.taskId === TASK_ID));
 
       const routing = subagentRouting(h.harness.events(), [STRADDLING, IDLE_BASH]);
       assert.deepEqual(routing.assistantTexts(routing.childThreadId), ["Still auditing."]);

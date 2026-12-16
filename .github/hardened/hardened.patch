@@ -84,11 +84,23 @@ index 6c9c70246b..69f04fc976 100644
      const parsedOrigin = yield* Effect.try({
        try: () => parseManagedEndpointLocalOrigin(localOrigin),
        catch: () => new CloudLinkOriginInvalidError({ origin: "local" }),
+diff --git a/apps/server/src/cloud/hasCloudPublicConfig.ts b/apps/server/src/cloud/hasCloudPublicConfig.ts
+--- a/apps/server/src/cloud/hasCloudPublicConfig.ts
++++ b/apps/server/src/cloud/hasCloudPublicConfig.ts
+@@ -25,7 +25,7 @@ export const buildTimeClerkCliOAuthClientId = readBuildTimeValue(
+     : __T3CODE_BUILD_CLERK_CLI_OAUTH_CLIENT_ID__,
+ );
+
+-export const hasCloudPublicConfig = Boolean(
++export const hasCloudPublicConfig = false && Boolean(
+   (normalizeSecureRelayUrl(process.env.T3CODE_RELAY_URL ?? "") ?? buildTimeRelayUrl) &&
+   (process.env.T3CODE_CLERK_PUBLISHABLE_KEY?.trim() || buildTimeClerkPublishableKey) &&
+   (process.env.T3CODE_CLERK_CLI_OAUTH_CLIENT_ID?.trim() || buildTimeClerkCliOAuthClientId),
 diff --git a/apps/server/src/cloud/publicConfig.ts b/apps/server/src/cloud/publicConfig.ts
 index 85ffbbb046..f8940b4412 100644
 --- a/apps/server/src/cloud/publicConfig.ts
 +++ b/apps/server/src/cloud/publicConfig.ts
-@@ -96,14 +96,17 @@ export function resolveRelayClientTracingConfig(
+@@ -83,14 +83,17 @@ export function resolveRelayClientTracingConfig(
      env.T3CODE_RELAY_CLIENT_OTLP_TRACES_DATASET?.trim() || fallback.tracesDataset;
    const tracesToken = env.T3CODE_RELAY_CLIENT_OTLP_TRACES_TOKEN?.trim() || fallback.tracesToken;
    const normalizedTracesUrl = normalizeSecureUrl(tracesUrl);
@@ -112,15 +124,6 @@ index 85ffbbb046..f8940b4412 100644
      Config.mapEffect(validateRelayUrl),
    );
  }
-@@ -218,7 +221,7 @@ export function makeCloudCliOAuthConfig({
- 
- export const cloudCliOAuthConfig = makeCloudCliOAuthConfig();
- 
--export const hasCloudPublicConfig = Boolean(
-+export const hasCloudPublicConfig = false && Boolean(
-   (normalizeSecureRelayUrl(process.env.T3CODE_RELAY_URL ?? "") ?? buildTimeRelayUrl) &&
-   (process.env.T3CODE_CLERK_PUBLISHABLE_KEY?.trim() || buildTimeClerkPublishableKey) &&
-   (process.env.T3CODE_CLERK_CLI_OAUTH_CLIENT_ID?.trim() || buildTimeClerkCliOAuthClientId),
 diff --git a/apps/server/src/guest/GuestShareService.ts b/apps/server/src/guest/GuestShareService.ts
 index 5ff7ae2277..d5e2bbd628 100644
 --- a/apps/server/src/guest/GuestShareService.ts
