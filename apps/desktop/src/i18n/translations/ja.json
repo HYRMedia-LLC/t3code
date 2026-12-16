@@ -51,21 +51,30 @@
   "1d2cdba7f33a334f": "WSL バックエンドを起動できませんでした",
   "882da0d7d1991c9b": "Falling back to the Windows backend so HYR Code can open. Re-enable the WSL backend from Settings > Sharing & access once the WSL distro is fixed.",
   "a918ac39f86ea38f": "Another HYR Code server, such as the background service, is using this data directory, or an older background service is set up for it. Stop that server or try `t3 update`. If the older launcher cannot update, run `t3 service uninstall` and optionally reinstall with `t3 service install` from a current CLI. Use `npx t3@latest` if `t3` is missing or outdated, and pass `--base-dir` with the service's T3 home to each command. Then reopen HYR Code. You can also set a separate T3CODE_HOME and pair with the running server.",
-  "6ff288297c7e58ac": [
-    "The HYR Code background service is using this T3 home (PID ",
+  "18b4ad395454a01d": [
+    "バックグラウンドサービスなどの別の HYR Code サーバーがこのデータディレクトリを使用しているか、古いバックグラウンドサービスがこのディレクトリ用に設定されています。そのサーバーを停止するか、`t3 update` を試してください。古いランチャーが更新できない場合は、`t3 service uninstall` を実行し、必要に応じて最新の CLI から `t3 service install` で再インストールしてください。`t3` がない、または古い場合は `npx t3@latest` を使い、各コマンドに `",
+    ["flag"],
+    "` を渡してください。その後、HYR Code を開き直してください。別の T3CODE_HOME を設定して、実行中のサーバーとペアリングすることもできます。"
+  ],
+  "03748a64e8cabc66": [
+    "HYR Code のバックグラウンドサービスがこの T3 ホームを使用しています (PID ",
     ["pid"],
     ", port ",
     ["port"],
     ", version ",
     ["version"],
-    "). Stop it with `t3 service uninstall`, passing `--base-dir` with this T3 home, and reopen HYR Code. You can also set a separate T3CODE_HOME and pair with the running server."
+    ")。`",
+    ["command"],
+    "` で停止し、HYR Code を開き直してください。別の T3CODE_HOME を設定して、実行中のサーバーとペアリングすることもできます。"
   ],
-  "e9990f55a8ffaa95": [
-    "The HYR Code background service is using this T3 home (PID ",
+  "130e0ce8691a8be7": [
+    "HYR Code のバックグラウンドサービスがこの T3 ホームを使用しています (PID ",
     ["pid"],
     ", port ",
     ["port"],
-    "). Stop it with `t3 service uninstall`, passing `--base-dir` with this T3 home, and reopen HYR Code. You can also set a separate T3CODE_HOME and pair with the running server."
+    ")。`",
+    ["command"],
+    "` で停止し、HYR Code を開き直してください。別の T3CODE_HOME を設定して、実行中のサーバーとペアリングすることもできます。"
   ],
   "15b1696ab684861d": [
     "Another HYR Code server (for example `t3 serve`, or one started over SSH) is using this T3 home (PID ",

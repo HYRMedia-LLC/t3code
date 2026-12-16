@@ -51,21 +51,30 @@
   "1d2cdba7f33a334f": "Le backend WSL n’a pas pu démarrer",
   "882da0d7d1991c9b": "Falling back to the Windows backend so HYR Code can open. Re-enable the WSL backend from Settings > Sharing & access once the WSL distro is fixed.",
   "a918ac39f86ea38f": "Another HYR Code server, such as the background service, is using this data directory, or an older background service is set up for it. Stop that server or try `t3 update`. If the older launcher cannot update, run `t3 service uninstall` and optionally reinstall with `t3 service install` from a current CLI. Use `npx t3@latest` if `t3` is missing or outdated, and pass `--base-dir` with the service's T3 home to each command. Then reopen HYR Code. You can also set a separate T3CODE_HOME and pair with the running server.",
-  "6ff288297c7e58ac": [
-    "The HYR Code background service is using this T3 home (PID ",
+  "18b4ad395454a01d": [
+    "Un autre serveur HYR Code, comme le service en arrière-plan, utilise ce répertoire de données, ou un ancien service en arrière-plan est configuré pour lui. Arrêtez ce serveur ou essayez `t3 update`. Si l’ancien lanceur ne peut pas se mettre à jour, exécutez `t3 service uninstall` puis, si besoin, réinstallez avec `t3 service install` depuis une CLI à jour. Utilisez `npx t3@latest` si `t3` est absent ou obsolète, et passez `",
+    ["flag"],
+    "` à chaque commande. Rouvrez ensuite HYR Code. Vous pouvez aussi définir un T3CODE_HOME distinct et vous appairer avec le serveur en cours d’exécution."
+  ],
+  "03748a64e8cabc66": [
+    "Le service en arrière-plan de HYR Code utilise ce home T3 (PID ",
     ["pid"],
     ", port ",
     ["port"],
     ", version ",
     ["version"],
-    "). Stop it with `t3 service uninstall`, passing `--base-dir` with this T3 home, and reopen HYR Code. You can also set a separate T3CODE_HOME and pair with the running server."
+    "). Arrêtez-le avec `",
+    ["command"],
+    "`, puis rouvrez HYR Code. Vous pouvez aussi définir un T3CODE_HOME distinct et vous appairer avec le serveur en cours d’exécution."
   ],
-  "e9990f55a8ffaa95": [
-    "The HYR Code background service is using this T3 home (PID ",
+  "130e0ce8691a8be7": [
+    "Le service en arrière-plan de HYR Code utilise ce home T3 (PID ",
     ["pid"],
     ", port ",
     ["port"],
-    "). Stop it with `t3 service uninstall`, passing `--base-dir` with this T3 home, and reopen HYR Code. You can also set a separate T3CODE_HOME and pair with the running server."
+    "). Arrêtez-le avec `",
+    ["command"],
+    "`, puis rouvrez HYR Code. Vous pouvez aussi définir un T3CODE_HOME distinct et vous appairer avec le serveur en cours d’exécution."
   ],
   "15b1696ab684861d": [
     "Another HYR Code server (for example `t3 serve`, or one started over SSH) is using this T3 home (PID ",

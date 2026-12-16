@@ -16,6 +16,7 @@ interface OpenCodeServerOwnerState {
   serverGeneration: string | undefined;
   borrowers: number;
   idleCloseFiber: Fiber.Fiber<void, never> | null;
+  closed: boolean;
   /** Servers from an older launch generation, closed when their last borrower returns. */
   readonly draining: Map<
     OpenCodeRuntime.OpenCodeServerProcess,
@@ -54,6 +55,7 @@ export const make = Effect.fn("OpenCodeServerOwner.make")(function* (input: {
     serverGeneration: undefined,
     borrowers: 0,
     idleCloseFiber: null,
+    closed: false,
     draining: new Map(),
   };
 
@@ -102,6 +104,13 @@ export const make = Effect.fn("OpenCodeServerOwner.make")(function* (input: {
 
   const acquireServer = mutex.withPermit(
     Effect.gen(function* () {
+      // A server started after the finalizer ran would outlive every scope that could close it.
+      if (state.closed) {
+        return yield* new OpenCodeRuntime.OpenCodeRuntimeError({
+          operation: "startOpenCodeServerProcess",
+          detail: "The OpenCode server owner has already shut down.",
+        });
+      }
       yield* cancelIdleClose();
       const generation = input.launchGeneration ? yield* input.launchGeneration : undefined;
       if (state.server !== null) {
@@ -200,6 +209,7 @@ export const make = Effect.fn("OpenCodeServerOwner.make")(function* (input: {
   yield* Effect.addFinalizer(() =>
     mutex.withPermit(
       Effect.gen(function* () {
+        state.closed = true;
         yield* cancelIdleClose();
         state.borrowers = 0;
         yield* closeServer();
