@@ -955,6 +955,35 @@ describe.skipIf(windowsHost)("withLiteLLMLauncher", () => {
     }).pipe(Effect.scoped, Effect.provide(testServices)),
   );
 
+  it.live("keeps the thread's model when Claude falls back to one the gateway lacks", () =>
+    Effect.gen(function* () {
+      using fixture = makeFixture();
+      signIn(fixture);
+      const fallback = (to: string): import("./ProviderAdapter.ts").ProviderAdapterEvent => ({
+        type: "thread_model_selection.updated",
+        driver: ProviderDriverKind.make("claudeAgent"),
+        threadId: ThreadId.make("app-thread"),
+        instanceId,
+        modelChange: { from: "my-alias", to },
+        changes: [],
+      });
+      const instance = yield* createLiteLLMInstance(fixture, [], {
+        events: Stream.make(fallback("claude-opus-4-8"), fallback("gpt-5")),
+      });
+      const runtime = yield* instance.orchestrationAdapter.openSession({
+        providerSessionId: ProviderSessionId.make("session:litellm"),
+        runtimePolicy: { cwd: null },
+      } as unknown as ProviderAdapterOpenSessionInput);
+      const events = yield* Stream.runCollect(runtime.events);
+      assert.deepEqual(
+        events.map((event) =>
+          event.type === "thread_model_selection.updated" ? event.modelChange?.to : event.type,
+        ),
+        [undefined, "gpt-5"],
+      );
+    }).pipe(Effect.scoped, Effect.provide(testServices)),
+  );
+
   it.live("tags each session with its project and linked Jira issues", () =>
     Effect.gen(function* () {
       using fixture = makeFixture();

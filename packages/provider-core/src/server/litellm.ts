@@ -929,7 +929,18 @@ export const withLiteLLMLauncher = <Config, R, UsageR>(
               },
             },
           });
-          const priceEvent = (event: ProviderAdapter.ProviderAdapterEvent) => {
+          const gatewayEvent = (event: ProviderAdapter.ProviderAdapterEvent) => {
+            if (event.type === "thread_model_selection.updated" && event.modelChange) {
+              const { to } = event.modelChange;
+              // startTurn refuses a model the gateway does not list, so the thread keeps its own.
+              return snapshot.getSnapshot.pipe(
+                Effect.map(({ models }) =>
+                  models.length === 0 || servesRequestedModel(models, to, spec.servesModel)
+                    ? event
+                    : { ...event, modelChange: undefined },
+                ),
+              );
+            }
             if (event.type !== "provider_turn.updated" || !event.providerTurn.turnTokenUsage)
               return Effect.succeed(event);
             const usage = event.providerTurn.turnTokenUsage;
@@ -965,14 +976,14 @@ export const withLiteLLMLauncher = <Config, R, UsageR>(
           return {
             ...runtime,
             openedRequestTags: initialTagHeader ?? "",
-            events: runtime.events.pipe(Stream.mapEffect(priceEvent)),
+            events: runtime.events.pipe(Stream.mapEffect(gatewayEvent)),
             ...(subscribeEvents
               ? {
                   subscribeEvents: (accept) =>
                     subscribeEvents(accept).pipe(
                       Effect.map((subscription) => ({
                         ...subscription,
-                        events: subscription.events.pipe(Stream.mapEffect(priceEvent)),
+                        events: subscription.events.pipe(Stream.mapEffect(gatewayEvent)),
                       })),
                     ),
                 }
