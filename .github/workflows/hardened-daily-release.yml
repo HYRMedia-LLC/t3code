@@ -55,7 +55,7 @@ jobs:
             echo "release=false" >>"$GITHUB_OUTPUT"
             exit 0
           fi
-          read -r published last < <(gh release list -R "$GITHUB_REPOSITORY" --exclude-pre-releases --limit 1 \
+          read -r published last < <(gh release list -R "$GITHUB_REPOSITORY" --exclude-drafts --exclude-pre-releases --limit 1 \
             --json tagName,publishedAt --jq '.[0] // {} | "\(.publishedAt // "" | if . == "" then 0 else fromdateiso8601 end) \(.tagName // "")"')
           if [[ "$FORCE" != "true" && -n "$last" ]] && git diff --quiet "$last" HEAD -- . ':!.github'; then
             echo "No source changes since $last."
