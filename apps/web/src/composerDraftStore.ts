@@ -1040,6 +1040,7 @@ function composerDraftContent({
   modelSelectionExplicit: _modelSelectionExplicit,
   runtimeMode: _runtimeMode,
   interactionMode: _interactionMode,
+  requestTags: _requestTags,
   ...content
 }: ComposerThreadDraftState) {
   return content;
