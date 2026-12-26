@@ -2,7 +2,7 @@ import { createMemoryHistory } from "@tanstack/react-router";
 import { DEFAULT_CLIENT_SETTINGS } from "@t3tools/contracts/settings";
 import type * as Context from "effect/Context";
 import { expect, it, vi } from "vite-plus/test";
-import { cdp, page, userEvent } from "vite-plus/test/browser";
+import { page, userEvent } from "vite-plus/test/browser";
 
 import "~/index.css";
 
@@ -153,14 +153,29 @@ it("shares recent searches across tabs and keeps them for the session when stora
   await expect.element(recent).not.toBeInTheDocument();
 });
 
+// Swaps the touch and mouse styles of this document. Chromium's touch emulation would leave
+// `(hover: hover)` false until the page reloads, for every test file that runs later in it.
+function swapPointerStyles(rules: CSSRuleList) {
+  for (const rule of rules) {
+    if (rule instanceof CSSMediaRule) {
+      rule.media.mediaText = rule.media.mediaText.replace(
+        /\(pointer: (coarse|fine)\)/g,
+        (_, pointer) => `(pointer: ${pointer === "fine" ? "coarse" : "fine"})`,
+      );
+    }
+    if (rule instanceof CSSGroupingRule || rule instanceof CSSStyleRule) {
+      swapPointerStyles(rule.cssRules);
+    }
+  }
+}
+
 it("widens the header icon buttons' touch targets without covering each other", async () => {
-  const touch = async (enabled: boolean) => {
-    await cdp().send("Emulation.setTouchEmulationEnabled", { enabled, maxTouchPoints: 1 });
-  };
-  await touch(true);
-  await using _touch = { [Symbol.asyncDispose]: () => touch(false) };
   const { app } = await openSearchApp();
   await using _app = app;
+  const sheets = [...document.styleSheets];
+  const swapPointers = () => sheets.forEach((sheet) => swapPointerStyles(sheet.cssRules));
+  swapPointers();
+  using _restore = { [Symbol.dispose]: swapPointers };
   const projectsLocator = page.getByRole("combobox", { name: "Projects" });
   await expect.element(projectsLocator).toBeVisible();
   const projects = projectsLocator.element();
