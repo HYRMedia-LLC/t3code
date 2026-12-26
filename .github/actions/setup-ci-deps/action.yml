@@ -109,9 +109,11 @@ runs:
     # against 9s plus an 11s restore.
     # Windows skips the store: unpacking it takes longer than downloading the
     # packages (server install: 38s restored, 25s without).
+    # Fork: GitHub's runners unpack the 1.9 GB store in about 35s, so the fork skips it
+    # too (server install: 50s restored, 10s without).
     - name: Restore pnpm store
       id: pnpm_cache
-      if: inputs.install == 'true' && runner.os != 'Windows'
+      if: inputs.install == 'true' && runner.os != 'Windows' && github.repository == 'pingdotgg/t3code'
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ${{ steps.pnpm_store.outputs.path }}
@@ -159,6 +161,7 @@ runs:
     - name: Save pnpm store
       if: >-
         inputs.install == 'true' && inputs.save-pnpm-store == 'true' && runner.os != 'Windows' &&
+        github.repository == 'pingdotgg/t3code' &&
         github.event_name != 'pull_request' &&
         steps.pnpm_cache.outputs.cache-hit != 'true' &&
         (steps.pnpm_store.outputs.namespace == 'full' ||
