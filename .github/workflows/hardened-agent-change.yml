@@ -1,8 +1,6 @@
 name: Hardened Agent Change
 
-# One attempt at a change that Claude Code makes and CI gates: an upstream merge, the repair of
-# a merge that failed CI, or the repair of a failed release. Hardened Sync and Hardened Release
-# call it.
+# Hardened Sync calls this workflow to merge upstream and repair failed checks.
 on:
   workflow_call:
     inputs:
