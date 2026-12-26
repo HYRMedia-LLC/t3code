@@ -1094,13 +1094,17 @@ describe.skipIf(windowsHost)("withLiteLLMLauncher", () => {
   it.live("turns the session's tags into each harness's header setting", () =>
     Effect.gen(function* () {
       using fixture = makeFixture();
-      const run = (harness: "claude" | "codex" | "opencode", tags: string | undefined) => {
+      const run = (
+        harness: "claude" | "codex" | "opencode",
+        tags: string | undefined,
+        args: ReadonlyArray<string> = ["app-server"],
+      ) => {
         const shim = NodePath.join(fixture.dir, `${harness}-shim`);
         NodeFS.writeFileSync(shim, liteLLMShimScript(harness), { mode: 0o755 });
         const { LITELLM_REQUEST_TAGS: _unset, ...environment } = fixture.environment;
         return spawnAndCollect(
           shim,
-          ChildProcess.make(shim, ["app-server"], {
+          ChildProcess.make(shim, [...args], {
             env: tags === undefined ? environment : { ...environment, LITELLM_REQUEST_TAGS: tags },
           }),
         ).pipe(Effect.map((result) => result.stdout));
@@ -1115,6 +1119,19 @@ describe.skipIf(windowsHost)("withLiteLLMLauncher", () => {
         `lite-ran codex -c model_providers.litellm.env_http_headers={"x-litellm-tags"="LITELLM_REQUEST_TAGS"} app-server`,
       );
       assert.include(yield* run("codex", undefined), "lite-ran codex app-server");
+      assert.include(
+        yield* run("codex", "acme", [
+          "app-server",
+          "value",
+          "-c",
+          "thread_unload_delay_secs=0",
+          "--config=daybreak=false",
+          "--config",
+          'marketplaces.x.source="/a b"',
+          "--strict-config",
+        ]),
+        `lite-ran codex -c model_providers.litellm.env_http_headers={"x-litellm-tags"="LITELLM_REQUEST_TAGS"} -c thread_unload_delay_secs=0 --config=daybreak=false --config marketplaces.x.source="/a b" app-server value --strict-config OPENCODE`,
+      );
       assert.include(yield* run("opencode", "acme"), "opencode-request-tags.json");
     }).pipe(Effect.scoped, Effect.provide(testServices)),
   );

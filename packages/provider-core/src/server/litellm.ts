@@ -168,9 +168,30 @@ const requestTagFromName = (prefix: string, name: string) => {
 const TAGS_SET = `[ -n "\${${LITELLM_REQUEST_TAGS_ENV}-}" ]`;
 
 /**
+ * Codex before 0.164 drops the root `-c` overrides, which is where `lite codex` puts the
+ * gateway provider, once any `-c` follows a subcommand (BerriAI/litellm#40651). The app adds
+ * its own after `app-server` and `exec`, so move every one to the root: append them in order,
+ * then rotate the other arguments behind them.
+ */
+const CODEX_ROOT_CONFIG_SHIM_LINES = [
+  "count=$# value=",
+  'for arg; do case "$value:$arg" in',
+  '  value:*) set -- "$@" "$arg"; value= ;;',
+  '  :-c|:--config) set -- "$@" "$arg"; value=value ;;',
+  '  :-c*|:--config=*) set -- "$@" "$arg" ;;',
+  "esac; done",
+  "value=",
+  'while [ "$count" -gt 0 ]; do arg=$1; shift; count=$((count - 1)); case "$value:$arg" in',
+  "  value:*) value= ;;",
+  "  :-c|:--config) value=value ;;",
+  "  :-c*|:--config=*) ;;",
+  '  *) set -- "$@" "$arg" ;;',
+  "esac; done",
+];
+
+/**
  * Claude reads extra headers from `ANTHROPIC_CUSTOM_HEADERS`. Codex reads them from
- * the provider `lite` adds; the override must come before the subcommand
- * (BerriAI/litellm#40651). OpenCode merges a config file over the one `lite` passes.
+ * the provider `lite` adds. OpenCode merges a config file over the one `lite` passes.
  */
 const requestTagShimLines = (harness: LiteLLMHarness): ReadonlyArray<string> => {
   switch (harness) {
@@ -181,6 +202,7 @@ const requestTagShimLines = (harness: LiteLLMHarness): ReadonlyArray<string> => 
       ];
     case "codex":
       return [
+        ...CODEX_ROOT_CONFIG_SHIM_LINES,
         `if ${TAGS_SET}; then set -- -c 'model_providers.litellm.env_http_headers={"x-litellm-tags"="${LITELLM_REQUEST_TAGS_ENV}"}' "$@"; fi`,
       ];
     case "opencode":

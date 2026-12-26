@@ -131,7 +131,7 @@ commit messages, and other text generation do not carry tags.
 - When the selected text generation model is not on the gateway, commit messages, titles,
   and branch names use the first gateway model.
 - LiteLLM Codex does not accept `-c` or `--config` in **Launch arguments**, because Codex
-  would then skip the gateway.
+  could then skip the gateway.
 - LiteLLM OpenCode does not work with **Server URL**; HYR Code must start the OpenCode server.
 - LiteLLM OpenCode does not send request tags if you set `OPENCODE_CONFIG`.
 - A thread from before HYR Code 0.1.8 can share a LiteLLM Codex or OpenCode process with other

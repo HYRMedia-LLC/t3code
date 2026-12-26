@@ -9,9 +9,9 @@ import { claudeGatewayModelSlug } from "./ClaudeModelCatalog.ts";
 import { DEFAULT_CLAUDE_MODEL_CAPABILITIES } from "./ClaudeProvider.ts";
 import { resolveCodexLaunchArgs } from "./codexLaunchArgs.ts";
 
-// Codex drops root-level `-c` overrides, which is where `lite codex` puts the
-// gateway provider, once any `-c` follows a subcommand (BerriAI/litellm#40651).
-// Launch args land after `app-server`, so they would silently bypass the gateway.
+// The LiteLLM shim puts every `-c` at the root, after the gateway provider that
+// `lite codex` sets there. A user's own could replace that provider and silently
+// bypass the gateway.
 const CODEX_CONFIG_FLAG = /^(-c|--config)(=|$)/;
 
 export const LITELLM_CODEX: LiteLLMLauncherSpec<CodexSettings> = {
