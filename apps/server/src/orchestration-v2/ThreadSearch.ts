@@ -446,7 +446,12 @@ export const messageHitsQuery = (
             FROM orchestration_v2_message_search
             WHERE orchestration_v2_message_search MATCH ${match}
             ORDER BY orchestration_v2_message_search.rowid DESC
-            LIMIT ${MESSAGE_CANDIDATE_LIMIT}
+            LIMIT ${
+              // A WHERE check still walks the FTS hits when no thread qualifies.
+              projectIds === null
+                ? MESSAGE_CANDIDATE_LIMIT
+                : sql`CASE WHEN EXISTS (SELECT 1 FROM eligible) THEN ${MESSAGE_CANDIDATE_LIMIT} ELSE 0 END`
+            }
           )
           SELECT
             messages.message_id AS "messageId",
@@ -460,7 +465,13 @@ export const messageHitsQuery = (
           CROSS JOIN orchestration_v2_projection_messages AS messages
             ON messages.rowid = fts_hits.rowid
           INNER JOIN eligible ON eligible.thread_id = messages.thread_id
-          WHERE ${nonPlaceholderMessageCondition(sql)}
+          WHERE ${
+            // SQLite can check the payload and run before it joins eligible for the project ID.
+            // Reject hits outside the selected projects before those checks.
+            projectIds === null
+              ? sql``
+              : sql`messages.thread_id IN (SELECT thread_id FROM eligible) AND `
+          }${nonPlaceholderMessageCondition(sql)}
         `
     }
       -- Answers to an agent's question show inside its question card, where
