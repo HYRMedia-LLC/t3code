@@ -8,6 +8,7 @@ import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
 import {
   DEFAULT_SERVER_SETTINGS,
+  ServerSettingsError,
   ProviderDriverKind,
   ProviderInstanceId,
   REQUEST_TAGS_MAX,
@@ -406,11 +407,13 @@ const makeInnerDriver = (
       }),
   }) satisfies ProviderDriver<FakeConfig>;
 
+const isServerSettingsError = Schema.is(ServerSettingsError);
+
 const createLiteLLMInstance = (
   fixture: ReturnType<typeof makeFixture>,
   created: Array<ProviderDriverCreateInput<FakeConfig>>,
   options: {
-    readonly settings?: ServerSettings;
+    readonly settings?: ServerSettings | ServerSettingsError;
     readonly harness?: LiteLLMHarness;
     readonly events?: Stream.Stream<import("./ProviderAdapter.ts").ProviderAdapterEvent>;
     readonly httpClient?: HttpClient.HttpClient;
@@ -418,6 +421,9 @@ const createLiteLLMInstance = (
   } = {},
 ) => {
   const settings = options.settings ?? DEFAULT_SERVER_SETTINGS;
+  const getSettings = isServerSettingsError(settings)
+    ? Effect.fail(settings)
+    : Effect.succeed(settings);
   const driver = withLiteLLMLauncher(
     makeInnerDriver(created, options.events, options.runtimeOverrides),
     {
@@ -463,8 +469,8 @@ const createLiteLLMInstance = (
             attachmentsDir: NodePath.join(fixture.dir, "attachments"),
           },
           settings: {
-            get: Effect.succeed(settings),
-            withSnapshot: (use) => use(settings),
+            get: getSettings,
+            withSnapshot: (use) => Effect.flatMap(getSettings, use),
             changes: Stream.empty,
             subscribe: Effect.succeed(Stream.empty),
           },
@@ -1049,9 +1055,18 @@ describe.skipIf(windowsHost)("withLiteLLMLauncher", () => {
     Effect.gen(function* () {
       using fixture = makeFixture();
       signIn(fixture);
-      const tagsWith = (liteLLMDefaultRequestTag: ServerSettings["liteLLMDefaultRequestTag"]) =>
+      const tagsWith = (
+        liteLLMDefaultRequestTag: ServerSettings["liteLLMDefaultRequestTag"] | "unreadable",
+      ) =>
         createLiteLLMInstance(fixture, [], {
-          settings: { ...DEFAULT_SERVER_SETTINGS, liteLLMDefaultRequestTag },
+          settings:
+            liteLLMDefaultRequestTag === "unreadable"
+              ? new ServerSettingsError({
+                  settingsPath: "settings.json",
+                  operation: "read-secret",
+                  cause: "denied",
+                })
+              : { ...DEFAULT_SERVER_SETTINGS, liteLLMDefaultRequestTag },
         }).pipe(
           Effect.flatMap(({ orchestrationAdapter }) =>
             Effect.forEach([{ requestTags: [] }, { requestTags: ["billing"] }], (policy) =>
@@ -1072,6 +1087,7 @@ describe.skipIf(windowsHost)("withLiteLLMLauncher", () => {
         "project:billing,tool:company,jira:PROJ-1234",
       ]);
       assert.deepEqual(yield* tagsWith({ mode: "off", custom: "" }), ["", "project:billing"]);
+      assert.deepEqual(yield* tagsWith("unreadable"), ["", "project:billing"]);
     }).pipe(Effect.scoped, Effect.provide(testServices)),
   );
 

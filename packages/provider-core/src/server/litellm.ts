@@ -768,7 +768,15 @@ export const withLiteLLMLauncher = <Config, R, UsageR>(
     ) {
       const setting = yield* host.settings.get.pipe(
         Effect.map((settings) => settings.liteLLMDefaultRequestTag),
-        Effect.orElseSucceed(() => ({ mode: "repo" as const, custom: "" })),
+        Effect.catch((cause) =>
+          Effect.logWarning(
+            "Could not read the LiteLLM request tag setting. Automatic tags are off.",
+            {
+              instanceId: input.instanceId,
+              cause,
+            },
+          ).pipe(Effect.as({ mode: "off" as const, custom: "" })),
+        ),
       );
       const repoTag =
         setting.mode === "repo" && policy.cwd !== null
