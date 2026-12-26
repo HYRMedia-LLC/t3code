@@ -1,25 +1,18 @@
 name: Hardened Release
 
-# Releases main after each Hardened Sync, at most once in six hours. When the release fails,
-# Claude Code repairs the cause one time and the release runs again.
+# Release main at most once every six hours unless a maintainer forces a release.
 
 on:
-  # GitHub starts scheduled runs of this repository hours late or not at all, so the end of a
-  # sync starts the release. The schedule is a fallback.
-  workflow_run:
-    workflows: [Hardened Sync]
-    types: [completed]
+  push:
+    branches: [main]
+    paths-ignore: [".github/**"]
+  # Check again if a push came less than six hours after the last release.
   schedule:
     - cron: "23 9 * * *"
   workflow_dispatch:
     inputs:
       force:
         description: "Release even when main has not changed or the last release is recent"
-        required: false
-        default: false
-        type: boolean
-      repaired:
-        description: "This run follows a repair, so a failure starts no other repair"
         required: false
         default: false
         type: boolean
@@ -119,36 +112,3 @@ jobs:
           APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
           T3_HARDENED_OUT: ${{ runner.temp }}/hardened
         run: .github/hardened/release.sh
-
-  fix:
-    name: Repair
-    needs: release
-    if: ${{ failure() && needs.release.result == 'failure' && !inputs.repaired }}
-    permissions:
-      actions: read
-      contents: read
-      pull-requests: write
-    uses: ./.github/workflows/hardened-agent-change.yml
-    with:
-      task: release-fix
-      failed_run: ${{ github.run_id }}
-      final: true
-    secrets:
-      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-      SYNC_APP_CLIENT_ID: ${{ secrets.SYNC_APP_CLIENT_ID }}
-      SYNC_APP_PRIVATE_KEY: ${{ secrets.SYNC_APP_PRIVATE_KEY }}
-
-  # The repair landed on main, or found a cause outside the repository. Either way, try once more.
-  retry:
-    name: Release again
-    needs: fix
-    if: ${{ !cancelled() && needs.fix.result == 'success' }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    permissions:
-      actions: write
-    steps:
-      - env:
-          GH_TOKEN: ${{ github.token }}
-          FORCE: ${{ inputs.force || false }}
-        run: gh workflow run hardened-daily-release.yml --repo "$GITHUB_REPOSITORY" --ref main -f repaired=true -f force="$FORCE"
