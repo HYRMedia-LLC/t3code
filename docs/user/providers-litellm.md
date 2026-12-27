@@ -119,7 +119,8 @@ commit messages, and other text generation do not carry tags.
   the automatic project tag. Use **Jira ticket** and **Environment** to add values in
   those categories. Use **Other tags** for categories such as `team:platform` or `tool:my-tool`.
   Separate values with commas. A tag can have 64 characters, with its category. Tag changes
-  apply from the next message after the thread's background work ends.
+  apply from the next message after the thread's background work ends, and after a dev server
+  that the agent started stops.
 - Threads that a thread starts, such as delegated tasks, forks, and threads an agent creates,
   copy its tags. A scheduled task keeps the tags you set on it.
 

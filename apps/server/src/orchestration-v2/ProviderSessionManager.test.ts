@@ -1376,6 +1376,7 @@ it.effect("ProviderSessionManagerV2 replaces an idle session after its key is re
     const state = yield* Ref.make(emptyState);
     const generation = yield* Ref.make<string | undefined>("key-1");
     const defaultTag = yield* Ref.make("team:old");
+    const listening = yield* Ref.make(false);
     const effect = Effect.gen(function* () {
       const eventSink = yield* EventSink.EventSinkV2;
       const idAllocator = yield* IdAllocator.IdAllocatorV2;
@@ -1420,6 +1421,16 @@ it.effect("ProviderSessionManagerV2 replaces an idle session after its key is re
         [(yield* Ref.get(state)).openCount, (yield* Ref.get(state)).closeCount],
         [4, 3],
       );
+
+      // A new process ends the agent's dev server: tags wait for it, a renewed key does not.
+      yield* Ref.set(listening, true);
+      assert.strictEqual(yield* openTagged(["feature-y"]), tagged);
+      yield* Ref.set(generation, "key-3");
+      const rekeyed = yield* openTagged(["feature-y"]);
+      assert.notStrictEqual(rekeyed, tagged);
+      assert.strictEqual(yield* openTagged(["feature-z"]), rekeyed);
+      yield* Ref.set(listening, false);
+      assert.notStrictEqual(yield* openTagged(["feature-z"]), rekeyed);
     });
 
     yield* effect.pipe(
@@ -1433,6 +1444,9 @@ it.effect("ProviderSessionManagerV2 replaces an idle session after its key is re
               Effect.map((tag) => [tag, ...(policy.requestTags ?? [])].join(",")),
             ),
           beforeOpen: () => Ref.set(defaultTag, "team:new"),
+          portDiscoveryLayer: PortScanner.layerTestWith({
+            hasAgentServerForThreads: () => Ref.get(listening),
+          }),
         }),
       ),
     );

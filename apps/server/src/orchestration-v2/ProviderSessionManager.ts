@@ -2022,17 +2022,7 @@ export const layerWithOptions = (
           const hasPendingWork =
             hasPendingRuntimeWork ||
             hasListeningAgentServer ||
-            // Releasing the session drops its background copies, while preparing and once ready.
-            (yield* Ref.get(entry.preparingCompactions)) > 0 ||
-            (yield* Ref.get(entry.readyCompactions)).size > 0 ||
-            // Closing now would skip the archive of a child whose parent has not taken its result.
-            Option.isSome(
-              yield* Effect.findFirst(entry.idleThreadUnloads.values(), ({ threadId }) =>
-                delegatedChildArchive(threadId).pipe(
-                  Effect.map((child) => child === "awaiting_delivery"),
-                ),
-              ),
-            );
+            (yield* holdsUndeliveredWork(entry));
           if (hasPendingWork) {
             const now = yield* Clock.currentTimeMillis;
             const pinnedSinceMs = entry.pinnedSinceMs ?? now;
@@ -2098,6 +2088,22 @@ export const layerWithOptions = (
         },
       );
 
+      const holdsUndeliveredWork = Effect.fnUntraced(function* (entry: LiveSessionEntry) {
+        return (
+          // Releasing the session drops its background copies, while preparing and once ready.
+          (yield* Ref.get(entry.preparingCompactions)) > 0 ||
+          (yield* Ref.get(entry.readyCompactions)).size > 0 ||
+          // Closing now would skip the archive of a child whose parent has not taken its result.
+          Option.isSome(
+            yield* Effect.findFirst(entry.idleThreadUnloads.values(), ({ threadId }) =>
+              delegatedChildArchive(threadId).pipe(
+                Effect.map((child) => child === "awaiting_delivery"),
+              ),
+            ),
+          )
+        );
+      });
+
       const releaseIfIdle = Effect.fn("ProviderSessionManager.releaseIfIdle")(function* (input: {
         readonly providerSessionId: ProviderSessionId;
         readonly reason: ProviderSessionReleaseReason;
@@ -2142,6 +2148,14 @@ export const layerWithOptions = (
             (yield* entry.launchGeneration.tags(input.runtimePolicy)) !==
               entry.launchGeneration.openedTags;
           if (!generationChanged && !tagsChanged) return entry;
+          // New tags only change attribution, so they wait for work that a new process would end.
+          // A new key or model list does not wait: the old process can fail the turn.
+          if (
+            !generationChanged &&
+            ((yield* hasListeningAgentServerFor(entry.attachedThreadIds)) ||
+              (yield* holdsUndeliveredWork(entry)))
+          )
+            return entry;
           yield* releaseIfIdle({ providerSessionId, reason: "launch_changed" }).pipe(
             Effect.asVoid,
             logReleaseFailure(providerSessionId),
