@@ -83,6 +83,10 @@ export interface DesktopSshEnvironmentLayerOptions {
   readonly resolveLauncherId?: Effect.Effect<string | null>;
 }
 
+// This app's version names a release of this repository. Upstream numbers its own releases, so the
+// same version there is a different server.
+const HYR_RELEASE_BASE_URL = "https://github.com/HYRMedia-LLC/t3code/releases/download";
+
 export const resolveDesktopSshCliRunner = (
   environment: DesktopEnvironment.DesktopEnvironment["Service"],
   env: NodeJS.ProcessEnv,
@@ -94,10 +98,9 @@ export const resolveDesktopSshCliRunner = (
       nodeEngineRange: serverPackageJson.engines.node,
     };
   }
-  const releaseBaseUrl = env[CLI_RELEASE_BASE_URL_ENV]?.trim() || undefined;
   return {
     archiveVersion: environment.appVersion,
-    ...(releaseBaseUrl === undefined ? {} : { releaseBaseUrl }),
+    releaseBaseUrl: env[CLI_RELEASE_BASE_URL_ENV]?.trim() || HYR_RELEASE_BASE_URL,
   };
 };
 
