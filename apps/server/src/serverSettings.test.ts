@@ -1802,10 +1802,22 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
           "config-kept",
         );
 
+        // A process that ends here keeps the old file, so its secrets must still be stored.
+        const secretsDir = (yield* ServerConfig.ServerConfig).secretsDir;
+        const storedSecrets = Effect.orDie(fileSystem.readDirectory(secretsDir));
+        const before = yield* storedSecrets;
+        let during: ReadonlyArray<string> = [];
+        readDuringWrite = storedSecrets.pipe(
+          Effect.map((names) => {
+            during = names;
+          }),
+        );
         const failed = yield* serverSettings
           .updateProviderInstance({ operation: "remove", instanceId })
           .pipe(Effect.result);
         assert.equal(failed._tag, "Failure");
+        assert.isNotEmpty(before);
+        assert.sameMembers([...during], before);
         assert.equal(
           (yield* serverSettings.getSettings).providerInstances[instanceId]?.environment?.[0]
             ?.value,
