@@ -16,12 +16,18 @@ on:
         required: false
         default: false
         type: boolean
+      skip_ci_check:
+        description: "Release even when CI has not passed on this commit"
+        required: false
+        default: false
+        type: boolean
 
 concurrency:
   group: hardened-daily-release
   cancel-in-progress: false
 
 permissions:
+  actions: read
   contents: write
 
 jobs:
@@ -67,21 +73,48 @@ jobs:
             echo "release=true" >>"$GITHUB_OUTPUT"
           fi
 
-      - name: Setup dependencies
+      # A sync commit is tested by the push to its sync/* branch, so any push run of the commit counts.
+      - id: ci
+        name: Check that CI passed on this commit
         if: steps.changes.outputs.release == 'true'
+        env:
+          SKIP_CI_CHECK: ${{ inputs.skip_ci_check }}
+        run: |
+          commit="$(git rev-parse HEAD)"
+          if [[ "$SKIP_CI_CHECK" == "true" ]]; then
+            echo "::warning::Releasing $commit without a CI check."
+            echo "passed=true" >>"$GITHUB_OUTPUT"
+            exit 0
+          fi
+          passed="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$commit&event=push&status=success" \
+            --jq '.total_count')"
+          if (( passed == 0 )); then
+            message="CI has not passed on $commit, so no release was built. Check that the CI workflow is on."
+            # The push that starts this workflow also starts CI. The daily run releases the commit later.
+            if [[ "$GITHUB_EVENT_NAME" == "workflow_dispatch" ]]; then
+              echo "::error::$message"
+              exit 1
+            fi
+            echo "::warning::$message"
+            exit 0
+          fi
+          echo "passed=true" >>"$GITHUB_OUTPUT"
+
+      - name: Setup dependencies
+        if: steps.ci.outputs.passed == 'true'
         uses: ./.github/actions/setup-ci-deps
         with:
           install-args: --filter=@t3tools/desktop... --filter=t3... --filter=@t3tools/scripts...
 
       - name: Setup Rust
-        if: steps.changes.outputs.release == 'true'
+        if: steps.ci.outputs.passed == 'true'
         uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87 # stable
         with:
           toolchain: stable
           targets: aarch64-apple-darwin
 
       - name: Import signing certificate and notarization key
-        if: steps.changes.outputs.release == 'true'
+        if: steps.ci.outputs.passed == 'true'
         env:
           CSC_LINK: ${{ secrets.CSC_LINK }}
           CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
@@ -106,7 +139,7 @@ jobs:
           echo "APPLE_API_KEY_PATH=$key_path" >>"$GITHUB_ENV"
 
       - name: Build, notarize, and publish
-        if: steps.changes.outputs.release == 'true'
+        if: steps.ci.outputs.passed == 'true'
         env:
           APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
           APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
