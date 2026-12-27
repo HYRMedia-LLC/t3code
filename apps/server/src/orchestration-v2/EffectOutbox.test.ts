@@ -276,10 +276,22 @@ it.layer(layerTest)("EffectOutboxV2 and EffectWorkerV2", (it) => {
       assert.isTrue(
         Option.isNone(yield* outbox.claimNext({ workerId: "unknown-type", lane: "housekeeping" })),
       );
-      const [row] = yield* sql<{ readonly status: string }>`
+      const statusOf = sql<{ readonly status: string }>`
         SELECT status FROM orchestration_v2_effect_outbox WHERE effect_id = 'effect:unknown-type'
+      `.pipe(Effect.map(([row]) => row?.status));
+      assert.equal(yield* statusOf, "failed");
+
+      // The newer build stopped while it ran the effect, and this one took over the database.
+      yield* sql`
+        UPDATE orchestration_v2_effect_outbox
+        SET status = 'running', lease_owner = 'newer-build', completed_at = NULL
+        WHERE effect_id = 'effect:unknown-type'
       `;
-      assert.equal(row?.status, "failed");
+      yield* outbox.reconcileAfterProcessLoss;
+      assert.isTrue(
+        Option.isNone(yield* outbox.claimNext({ workerId: "unknown-type", lane: "housekeeping" })),
+      );
+      assert.equal(yield* statusOf, "failed");
     }).pipe(Effect.provide(layerIsolatedOutbox)),
   );
 

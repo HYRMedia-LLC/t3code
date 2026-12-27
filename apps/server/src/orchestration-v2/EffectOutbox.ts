@@ -771,8 +771,10 @@ export const layer: Layer.Layer<EffectOutboxV2, never, SqlClient.SqlClient> = La
             available_at = ${now},
             updated_at = ${now},
             last_error = 'Requeued after the previous server process ended.'
+          -- Not a list of known types: after a downgrade, a running effect of a type this build does
+          -- not know must be claimed again so it fails as unreadable and frees its thread.
           WHERE status = 'running'
-            AND effect_type IN ${sql.in(REPLAY_SAFE_EFFECT_TYPES_AFTER_PROCESS_LOSS)}
+            AND effect_type NOT IN ${sql.in(PROCESS_BOUND_EFFECT_TYPES)}
           RETURNING effect_id
         `;
         if (requeuedRows.length > 0 || cancelledRows.length > 0) {
