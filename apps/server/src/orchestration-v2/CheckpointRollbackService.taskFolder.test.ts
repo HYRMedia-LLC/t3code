@@ -639,7 +639,7 @@ it.live("puts restored folders back when a later folder's restore fails", () =>
       const left = (yield* store.getThread(threadId)).rollbackUnrestored;
       assert.equal(left?.requestId, requestId);
       assert.include(left?.message, "Git's index was locked");
-      assert.include(left?.repositories, "api");
+      assert.include(left?.repositories ?? [], "api");
 
       // A replay after a crash must not restore over what the user was told was left.
       yield* thread.fileSystem.remove(lock);
