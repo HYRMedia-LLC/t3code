@@ -67,7 +67,12 @@ HYR Code learns which machines stay online. A machine that is online less than 2
 
 ## Desktop-managed SSH
 
-In the desktop app, open **Settings → Environments → Add environment → SSH** and enter a host or SSH alias (e.g. `user@example.com`). HYR Code downloads its runtime to `~/.t3/runtime` on the Linux or Apple Silicon macOS host, starts or reuses a server, and manages port forwarding automatically.
+In the desktop app, open **Settings → Environments → Add environment → SSH** and enter a host or SSH alias (e.g. `user@example.com`). HYR Code starts or reuses a server on the Linux or Apple Silicon macOS host, and manages port forwarding automatically.
+
+HYR Code releases do not include the server for other machines yet. Before you add the host, do one of these:
+
+- Build `t3` from the HYR Code source and put it on the host's `PATH`. Run `node scripts/update-release-package-versions.ts <version>` before the build, with the version of your desktop app. On the host, `t3 --version` must print `t3 v<version>`.
+- Set `T3CODE_RELEASE_BASE_URL` on the desktop to a mirror that has the server for that version. HYR Code then downloads it to `~/.t3/runtime` on the host.
 
 - Provider CLIs must be on a non-interactive login shell's `PATH` (check with `ssh user@example.com 'sh -lc "command -v claude codex"'`).
 - For 2FA/Duo hosts on macOS/Linux, enable SSH `ControlMaster` in `~/.ssh/config` and open a terminal SSH session first.
