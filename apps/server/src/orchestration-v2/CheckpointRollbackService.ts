@@ -17,6 +17,7 @@ import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
+import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 
 import * as GitWorkflowService from "../git/GitWorkflowService.ts";
@@ -83,6 +84,16 @@ const isVcsProcessExitError = Schema.is(VcsProcessExitError);
 const isCheckpointRestoreError = Schema.is(CheckpointRestoreError);
 const isRuntimePolicyAboveCeilingError = Schema.is(RuntimePolicyAboveCeilingError);
 
+const isGitIndexLocked = (cause: unknown): boolean =>
+  isCheckpointRestoreError(cause) &&
+  isVcsProcessExitError(cause.cause) &&
+  cause.cause.detail === GIT_INDEX_LOCKED_DETAIL;
+
+const filesNotRestoredMessage = (cause: unknown): string =>
+  isGitIndexLocked(cause)
+    ? "The conversation went back, but the files were not restored because Git's index was locked. Check the uncommitted changes before you continue."
+    : "The conversation went back, but the files could not be restored. Check the uncommitted changes before you continue.";
+
 /**
  * The message clients see when a rollback fails. Only a held Git index lock
  * gets its own explanation; other reasons carry internal ids or raw Git
@@ -90,10 +101,7 @@ const isRuntimePolicyAboveCeilingError = Schema.is(RuntimePolicyAboveCeilingErro
  */
 export function rollbackFailureClientMessage(error: CheckpointRollbackExecutionError): string {
   if (isRuntimePolicyAboveCeilingError(error.cause)) return error.cause.message;
-  const restoreCause = isCheckpointRestoreError(error.cause) ? error.cause.cause : undefined;
-  return isVcsProcessExitError(restoreCause) && restoreCause.detail === GIT_INDEX_LOCKED_DETAIL
-    ? GIT_INDEX_LOCKED_DETAIL
-    : ROLLBACK_FAILED_MESSAGE;
+  return isGitIndexLocked(error.cause) ? GIT_INDEX_LOCKED_DETAIL : ROLLBACK_FAILED_MESSAGE;
 }
 
 export interface CheckpointRollbackServiceV2Shape {
@@ -105,6 +113,8 @@ export interface CheckpointRollbackServiceV2Shape {
     readonly restoreFiles?: boolean;
     /** The rewind command: names the request when repositories are reported as left unrestored. */
     readonly requestId?: CommandId;
+    /** No retry follows, so a failed file restore still records the provider's rewind. */
+    readonly finalAttempt?: boolean;
   }) => Effect.Effect<void, CheckpointRollbackExecutionError>;
 }
 
@@ -176,6 +186,7 @@ export const layer: Layer.Layer<
       readonly scopeId: CheckpointScopeId;
       readonly restoreFiles?: boolean;
       readonly requestId?: CommandId;
+      readonly finalAttempt?: boolean;
     }) {
       // A leftover folder set aside for a new checkout, kept until the session opens: the
       // provider can still change (reconcile) until then, and any failure puts the folder back.
@@ -197,6 +208,9 @@ export const layer: Layer.Layer<
       });
       const context = yield* projections.getCheckpointRollbackContext(input.threadId, input);
       if (context.thread.deletedAt !== null) return;
+      // Replayed after a crash: the user was told the files were left, and may have changed them since.
+      const left = context.thread.rollbackUnrestored;
+      if (left?.message !== undefined && left.requestId === input.requestId) return;
       if (context.hasActiveRun === true) {
         return yield* new CheckpointRollbackExecutionError({
           reason: "rollback-target-invalid",
@@ -495,8 +509,24 @@ export const layer: Layer.Layer<
               target: rollbackTarget,
               providerThreadTurns,
             });
-      if (restoreFiles) {
-        yield* checkpoints.restore({ targets: restoreTargets, scopes: [scope, ...repositories] });
+      // The provider has already dropped the turns. Without a retry to finish the job, the thread
+      // must drop them too, or its next turn continues a history the provider no longer has.
+      const restoring = restoreFiles
+        ? checkpoints.restore({ targets: restoreTargets, scopes: [scope, ...repositories] })
+        : Effect.void;
+      const restored =
+        input.finalAttempt === true
+          ? yield* Effect.result(restoring)
+          : Result.succeed(yield* restoring);
+      const leftScopes = [
+        ...unrestorable,
+        ...(Result.isFailure(restored) ? restoreTargets.map((target) => target.scope) : []),
+      ];
+      if (Result.isFailure(restored)) {
+        yield* Effect.logWarning("Edit from here could not restore files", {
+          threadId: input.threadId,
+          cause: restored.failure,
+        });
       }
       const rootNodesById = new Map(context.rootNodes.map((node) => [node.id, node]));
       // Lock against full-row thread writes that could restore the old native session after rollback.
@@ -515,7 +545,7 @@ export const layer: Layer.Layer<
             );
           const events: Array<OrchestrationV2DomainEvent> = [];
           // First, so a client that sees the runs rolled back already knows what was left.
-          if (input.requestId !== undefined && unrestorable.length > 0) {
+          if (input.requestId !== undefined && leftScopes.length > 0) {
             const thread = yield* projections.getThread(input.threadId);
             events.push(
               yield* makeEvent({
@@ -527,9 +557,10 @@ export const layer: Layer.Layer<
                   ...thread,
                   rollbackUnrestored: {
                     requestId: input.requestId,
-                    repositories: unrestorable.map(
-                      (repository) => repository.label ?? path.basename(repository.cwd),
-                    ),
+                    repositories: leftScopes.map((item) => item.label ?? path.basename(item.cwd)),
+                    ...(Result.isFailure(restored)
+                      ? { message: filesNotRestoredMessage(restored.failure) }
+                      : {}),
                   },
                   updatedAt: now,
                 },

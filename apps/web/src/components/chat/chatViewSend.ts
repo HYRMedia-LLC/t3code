@@ -252,19 +252,22 @@ export async function rewindToMessage(input: {
         if (result._tag === "Failure") throw squashAtomCommandFailure(result);
       },
     );
-    if (unrestored.length > 0) {
+    if (unrestored) {
+      const { repositories } = unrestored;
       toastManager.add({
         type: "warning",
         title: m(msg("Some repositories were not rewound")),
-        description: m(
-          msg`${plural(
-            { count: unrestored.length },
-            {
-              one: part`${{ repositories: unrestored.join(", ") }} had no snapshot from before these turns, so it keeps the changes. Check the uncommitted changes there.`,
-              other: part`${{ repositories: unrestored.join(", ") }} had no snapshot from before these turns, so they keep the changes. Check the uncommitted changes there.`,
-            },
-          )}`,
-        ),
+        description:
+          unrestored.message ??
+          m(
+            msg`${plural(
+              { count: repositories.length },
+              {
+                one: part`${{ repositories: repositories.join(", ") }} had no snapshot from before these turns, so it keeps the changes. Check the uncommitted changes there.`,
+                other: part`${{ repositories: repositories.join(", ") }} had no snapshot from before these turns, so they keep the changes. Check the uncommitted changes there.`,
+              },
+            )}`,
+          ),
       });
     }
     const images: ComposerImageAttachment[] = [];

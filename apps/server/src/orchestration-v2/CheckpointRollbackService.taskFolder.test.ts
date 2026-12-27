@@ -403,7 +403,11 @@ const taskFolderThread = Effect.fn(function* (state: State, options: Options) {
     ),
   );
   /** Rewinds to the end of run `ordinal`, restoring files. */
-  const rewind = Effect.fnUntraced(function* (ordinal: number, requestId?: CommandId) {
+  const rewind = Effect.fnUntraced(function* (
+    ordinal: number,
+    requestId?: CommandId,
+    finalAttempt?: boolean,
+  ) {
     const checkpointId = yield* ids.allocate
       .checkpoint({ checkpointScopeId: rootScope.id, name: String(ordinal) })
       .pipe(Effect.orDie);
@@ -413,6 +417,7 @@ const taskFolderThread = Effect.fn(function* (state: State, options: Options) {
       checkpointId,
       scopeId: rootScope.id,
       ...(requestId === undefined ? {} : { requestId }),
+      ...(finalAttempt === undefined ? {} : { finalAttempt }),
     });
   });
   /** Run statuses by ordinal, and each folder's checkpoint statuses by ordinal. */
@@ -625,6 +630,21 @@ it.live("puts restored folders back when a later folder's restore fails", () =>
       const recorded = yield* thread.recorded;
       assert.deepEqual(recorded.runs, ["completed", "completed"]);
       assert.deepEqual(recorded.checkpoints.api, { 0: "ready", 1: "ready", 2: "ready" });
+
+      // The provider went back on each attempt, so the last one leaves the thread there too.
+      const requestId = CommandId.make("command:rewind-final");
+      yield* thread.rewind(1, requestId, true);
+      assert.deepEqual((yield* thread.recorded).runs, ["completed", "rolled_back"]);
+      const store = yield* ProjectionStore.ProjectionStoreV2;
+      const left = (yield* store.getThread(threadId)).rollbackUnrestored;
+      assert.equal(left?.requestId, requestId);
+      assert.include(left?.message, "Git's index was locked");
+      assert.include(left?.repositories, "api");
+
+      // A replay after a crash must not restore over what the user was told was left.
+      yield* thread.fileSystem.remove(lock);
+      yield* thread.rewind(1, requestId);
+      assert.equal(yield* read(path.join(folders.api, "a.txt")), "2");
     }),
   ),
 );
