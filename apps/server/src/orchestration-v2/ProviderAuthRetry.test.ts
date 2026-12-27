@@ -137,7 +137,18 @@ it.effect("leaves the failure alone when retrying could repeat or loop", () =>
         },
       ],
     });
-    for (const records of [ranATool, alreadyRetried, retryOfRetry]) {
+    const unnamedMcpSender = projection({
+      messages: [
+        {
+          id: userMessageId,
+          text: "Fix the build",
+          attachments: [],
+          createdBy: "agent",
+          creationSource: "mcp",
+        },
+      ],
+    });
+    for (const records of [ranATool, alreadyRetried, retryOfRetry, unnamedMcpSender]) {
       const { commands, released } = yield* run(records);
       assert.deepEqual([commands.length, released.length], [0, 0]);
     }

@@ -40,6 +40,8 @@ export interface StoryProviderConfig {
   readonly needsOwnTurn?: ProviderAdapter.ProviderAdapter["Service"]["needsOwnTurn"];
   /** Sessions offer background compaction; the stub never expects it to be called. */
   readonly prepareCompaction?: true;
+  /** Processes keep the key they started with, as LiteLLM launchers do. */
+  readonly keepsStartupCredentials?: true;
 }
 
 /** The latest turn a thread started; `Story.emit` sends provider events into its session. */
@@ -96,6 +98,9 @@ export const make = (input: {
       input.config.planSelectionTransition ??
       (() => Effect.succeed({ type: "apply_on_next_turn" })),
     ...(input.config.needsOwnTurn === undefined ? {} : { needsOwnTurn: input.config.needsOwnTurn }),
+    ...(input.config.keepsStartupCredentials === true
+      ? { launchGeneration: Effect.succeed("key") }
+      : {}),
     openSession: Effect.fn("Story.StubAdapter.openSession")(function* (session) {
       const base = { instanceId, driver };
       if (input.config.scriptOpenSession) {

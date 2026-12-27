@@ -593,6 +593,27 @@ describe("composerDraftStore context persistence", () => {
     expect(draftByKey(scopedThreadKey(threadRef))).toBeUndefined();
   });
 
+  it("keeps request tags for the send that clears a new thread's message", () => {
+    const store = useComposerDraftStore.getState();
+    const draftId = DraftId.make("draft-request-tags");
+    const ref = scopeThreadRef(TEST_ENVIRONMENT_ID, ThreadId.make("thread-request-tags"));
+    store.setProjectDraftThreadId(
+      scopeProjectRef(TEST_ENVIRONMENT_ID, ProjectId.make("project-request-tags")),
+      draftId,
+      { threadId: ref.threadId },
+    );
+    store.setPrompt(draftId, "send me");
+    store.setRequestTags(draftId, "billing, project:web");
+
+    markPromotedDraftThreadByRef(ref);
+    store.clearComposerContent(draftId);
+
+    expect(store.getComposerDraft(draftId)).toMatchObject({
+      prompt: "",
+      requestTags: "billing, project:web",
+    });
+  });
+
   // regression: #35010 typing a draft in one tab erased drafts another tab saved after it loaded
   it("keeps a draft another tab saved after this tab loaded", async () => {
     const sharedStorage = createMemoryStorage();

@@ -8,6 +8,7 @@ import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
 import {
   DEFAULT_SERVER_SETTINGS,
+  ServerSettingsError,
   ProviderDriverKind,
   ProviderInstanceId,
   REQUEST_TAGS_MAX,
@@ -406,11 +407,13 @@ const makeInnerDriver = (
       }),
   }) satisfies ProviderDriver<FakeConfig>;
 
+const isServerSettingsError = Schema.is(ServerSettingsError);
+
 const createLiteLLMInstance = (
   fixture: ReturnType<typeof makeFixture>,
   created: Array<ProviderDriverCreateInput<FakeConfig>>,
   options: {
-    readonly settings?: ServerSettings;
+    readonly settings?: ServerSettings | ServerSettingsError;
     readonly harness?: LiteLLMHarness;
     readonly events?: Stream.Stream<import("./ProviderAdapter.ts").ProviderAdapterEvent>;
     readonly httpClient?: HttpClient.HttpClient;
@@ -418,6 +421,9 @@ const createLiteLLMInstance = (
   } = {},
 ) => {
   const settings = options.settings ?? DEFAULT_SERVER_SETTINGS;
+  const getSettings = isServerSettingsError(settings)
+    ? Effect.fail(settings)
+    : Effect.succeed(settings);
   const driver = withLiteLLMLauncher(
     makeInnerDriver(created, options.events, options.runtimeOverrides),
     {
@@ -463,8 +469,8 @@ const createLiteLLMInstance = (
             attachmentsDir: NodePath.join(fixture.dir, "attachments"),
           },
           settings: {
-            get: Effect.succeed(settings),
-            withSnapshot: (use) => use(settings),
+            get: getSettings,
+            withSnapshot: (use) => Effect.flatMap(getSettings, use),
             changes: Stream.empty,
             subscribe: Effect.succeed(Stream.empty),
           },
@@ -1049,9 +1055,18 @@ describe.skipIf(windowsHost)("withLiteLLMLauncher", () => {
     Effect.gen(function* () {
       using fixture = makeFixture();
       signIn(fixture);
-      const tagsWith = (liteLLMDefaultRequestTag: ServerSettings["liteLLMDefaultRequestTag"]) =>
+      const tagsWith = (
+        liteLLMDefaultRequestTag: ServerSettings["liteLLMDefaultRequestTag"] | "unreadable",
+      ) =>
         createLiteLLMInstance(fixture, [], {
-          settings: { ...DEFAULT_SERVER_SETTINGS, liteLLMDefaultRequestTag },
+          settings:
+            liteLLMDefaultRequestTag === "unreadable"
+              ? new ServerSettingsError({
+                  settingsPath: "settings.json",
+                  operation: "read-secret",
+                  cause: "denied",
+                })
+              : { ...DEFAULT_SERVER_SETTINGS, liteLLMDefaultRequestTag },
         }).pipe(
           Effect.flatMap(({ orchestrationAdapter }) =>
             Effect.forEach([{ requestTags: [] }, { requestTags: ["billing"] }], (policy) =>
@@ -1072,19 +1087,24 @@ describe.skipIf(windowsHost)("withLiteLLMLauncher", () => {
         "project:billing,tool:company,jira:PROJ-1234",
       ]);
       assert.deepEqual(yield* tagsWith({ mode: "off", custom: "" }), ["", "project:billing"]);
+      assert.deepEqual(yield* tagsWith("unreadable"), ["", "project:billing"]);
     }).pipe(Effect.scoped, Effect.provide(testServices)),
   );
 
   it.live("turns the session's tags into each harness's header setting", () =>
     Effect.gen(function* () {
       using fixture = makeFixture();
-      const run = (harness: "claude" | "codex" | "opencode", tags: string | undefined) => {
+      const run = (
+        harness: "claude" | "codex" | "opencode",
+        tags: string | undefined,
+        args: ReadonlyArray<string> = ["app-server"],
+      ) => {
         const shim = NodePath.join(fixture.dir, `${harness}-shim`);
         NodeFS.writeFileSync(shim, liteLLMShimScript(harness), { mode: 0o755 });
         const { LITELLM_REQUEST_TAGS: _unset, ...environment } = fixture.environment;
         return spawnAndCollect(
           shim,
-          ChildProcess.make(shim, ["app-server"], {
+          ChildProcess.make(shim, [...args], {
             env: tags === undefined ? environment : { ...environment, LITELLM_REQUEST_TAGS: tags },
           }),
         ).pipe(Effect.map((result) => result.stdout));
@@ -1099,6 +1119,19 @@ describe.skipIf(windowsHost)("withLiteLLMLauncher", () => {
         `lite-ran codex -c model_providers.litellm.env_http_headers={"x-litellm-tags"="LITELLM_REQUEST_TAGS"} app-server`,
       );
       assert.include(yield* run("codex", undefined), "lite-ran codex app-server");
+      assert.include(
+        yield* run("codex", "acme", [
+          "app-server",
+          "value",
+          "-c",
+          "thread_unload_delay_secs=0",
+          "--config=daybreak=false",
+          "--config",
+          'marketplaces.x.source="/a b"',
+          "--strict-config",
+        ]),
+        `lite-ran codex -c model_providers.litellm.env_http_headers={"x-litellm-tags"="LITELLM_REQUEST_TAGS"} -c thread_unload_delay_secs=0 --config=daybreak=false --config marketplaces.x.source="/a b" app-server value --strict-config OPENCODE`,
+      );
       assert.include(yield* run("opencode", "acme"), "opencode-request-tags.json");
     }).pipe(Effect.scoped, Effect.provide(testServices)),
   );

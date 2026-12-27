@@ -1,10 +1,51 @@
 import { assert, describe, it } from "@effect/vitest";
-import { ProviderDriverKind } from "@t3tools/contracts";
+import { EnvironmentId, ProviderDriverKind, ScheduledTaskId } from "@t3tools/contracts";
 import { makeProviderFailure } from "@t3tools/provider-core/server/failure";
 
 import { Provider, Story, Thread } from "../testkit/story/Story.ts";
 
 describe("Spec: Provider Sessions", () => {
+  it.effect.each([
+    {
+      sender: "linked agent",
+      options: {
+        createdBy: "agent",
+        creationSource: "mcp",
+        linkedSender: {
+          environmentId: EnvironmentId.make("environment:peer"),
+          threadId: Thread.ref("peer-sender"),
+          title: "Sender",
+        },
+        outputSchema: { type: "object", properties: { answer: { type: "string" } } },
+      },
+      prompt:
+        /the agent in T3 thread "thread:peer-sender" on linked environment .* not the user[^]*check the build[^]*t3_submit_output[^]*"answer"/,
+    },
+    {
+      sender: "scheduled task",
+      options: { scheduledTaskId: ScheduledTaskId.make("task:nightly") },
+      prompt: /scheduled task "task:nightly" sent this prompt[^]*check the build/,
+    },
+  ] as const)(
+    "sends a $sender's message again as it was after a gateway key rejection",
+    ({ sender, options, prompt }) => {
+      const story = Story.make({
+        name: `session-auth-retry-${sender}`,
+        providers: { codex: { driver: "codex", keepsStartupCredentials: true } },
+      });
+      const t1 = Thread.ref("auth-retry");
+      return story(
+        Story.when(Thread.create(t1)),
+        Story.when(Thread.send(t1, "check the build", options)),
+        Story.turnStarts(t1, prompt),
+        Story.emit(Provider.turnFailed(t1, { message: "rejected", code: "api_error_401" })),
+        Story.turnStarts(t1, prompt),
+        Story.emit(Provider.turnCompleted(t1)),
+        Story.runs(t1, ["failed", "completed"]),
+      );
+    },
+  );
+
   it.effect("resumes a thread natively again after its next turn start fails", () => {
     const story = Story.make({
       name: "session-resume-after-start-failure",

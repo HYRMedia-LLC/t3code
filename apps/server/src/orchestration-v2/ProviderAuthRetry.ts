@@ -94,6 +94,15 @@ export const retryAfterGatewayAuthRejection = Effect.fn(
     (message) => message.id === source.userMessageId,
   );
   if (sourceMessage === undefined) return;
+  const { scheduledTaskId, senderThreadId, linkedSender } = sourceMessage;
+  // Only `creationSource` marks this sender, and the retry's own replaces it: the model would
+  // read the text as the user's.
+  if (
+    sourceMessage.createdBy === "agent" &&
+    sourceMessage.creationSource === "mcp" &&
+    (scheduledTaskId ?? senderThreadId ?? linkedSender) === undefined
+  )
+    return;
 
   // Codex runs every thread in one process: never stop another thread's turn to retry this one.
   const replaced = yield* providerSessions.releaseIfIdle({
@@ -110,6 +119,10 @@ export const retryAfterGatewayAuthRejection = Effect.fn(
     text: sourceMessage.text,
     ...(sourceMessage.context === undefined ? {} : { context: sourceMessage.context }),
     attachments: sourceMessage.attachments,
+    ...(scheduledTaskId === undefined ? {} : { scheduledTaskId }),
+    ...(senderThreadId === undefined ? {} : { senderThreadId }),
+    ...(linkedSender === undefined ? {} : { linkedSender }),
+    ...(source.outputSchema === undefined ? {} : { outputSchema: source.outputSchema }),
     notification: {
       source: { kind: "system" },
       outcome: "updated",
@@ -117,7 +130,7 @@ export const retryAfterGatewayAuthRejection = Effect.fn(
       detail: sourceMessage.text,
     },
     modelSelection: source.modelSelection,
-    dispatchMode: { type: "start_immediately" },
+    dispatchMode: { type: "queue_after_active" },
     createdBy: "agent",
     creationSource: "server",
   });

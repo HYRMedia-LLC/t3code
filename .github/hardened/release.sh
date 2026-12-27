@@ -6,7 +6,8 @@
 #
 # Usage: release.sh [--version X.Y.Z] [--no-publish] [checkout]
 #   checkout     HYR Code checkout to build (default: this repository)
-#   --version    release version (default: the fork's latest release + 1 patch)
+#   --version    release version (default: the fork's latest release + 1 patch, or the next
+#                version that no draft release and no tag on another commit uses)
 #   --no-publish build, sign, and notarize only; skip the tag and GitHub release
 #
 # hardened.patch is applied only while the build runs, and reverted on exit. It:
@@ -43,17 +44,38 @@ fi
 security find-identity -v -p codesigning | grep -q "Developer ID Application: HYRMedia" ||
   { echo "Developer ID Application certificate not found in the keychain." >&2; exit 1; }
 
-LAST_TAG="$(gh release list -R "$REPO" --exclude-pre-releases --limit 1 --json tagName --jq '.[0].tagName // ""')"
+COMMIT="$(git rev-parse HEAD)"
+REMOTE_TAGS="$(git ls-remote --tags origin)"
+# remote_tag_commit <tag>: an annotated tag lists the tag object first, then its commit as <tag>^{}.
+remote_tag_commit() {
+  awk -v ref="refs/tags/$1" '$2 == ref || $2 == ref "^{}" { sha = $1 } END { print sha }' <<<"$REMOTE_TAGS"
+}
+# A failed publication leaves its tag behind. Only a release of the same commit can use that tag.
+tag_is_taken() {
+  local commit
+  commit="$(remote_tag_commit "$1")"
+  [[ -n "$commit" ]] || commit="$(git rev-parse --quiet --verify "refs/tags/$1^{commit}" || true)"
+  [[ -n "$commit" && "$commit" != "$COMMIT" ]]
+}
+
+LAST_TAG="$(gh release list -R "$REPO" --exclude-drafts --exclude-pre-releases --limit 1 --json tagName --jq '.[0].tagName // ""')"
 if [[ -z "$VERSION" ]]; then
   base="${LAST_TAG#v}"
   [[ -n "$base" ]] || base="$(node -p 'require("./apps/desktop/package.json").version')"
   IFS=. read -r major minor patch <<<"$base"
   VERSION="$major.$minor.$((patch + 1))"
+  while tag_is_taken "v$VERSION" || gh release view "v$VERSION" -R "$REPO" >/dev/null 2>&1; do
+    patch=$((patch + 1))
+    VERSION="$major.$minor.$((patch + 1))"
+  done
 fi
 [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] ||
   { echo "Version must be X.Y.Z (the updater compares plain versions): $VERSION" >&2; exit 1; }
 TAG="v$VERSION"
-COMMIT="$(git rev-parse HEAD)"
+if [[ $PUBLISH -eq 1 ]] && tag_is_taken "$TAG"; then
+  echo "Tag $TAG already exists on another commit. Choose a different version." >&2
+  exit 1
+fi
 if [[ $PUBLISH -eq 1 ]] && gh release view "$TAG" -R "$REPO" >/dev/null 2>&1; then
   echo "Release $TAG already exists on $REPO." >&2
   exit 1
@@ -143,8 +165,11 @@ ${LAST_TAG:+
 [Full source changes](https://github.com/$REPO/compare/$LAST_TAG...$TAG)}
 EOF
 
-git tag -a "$TAG" -m "HYR Code $VERSION" "$COMMIT"
-git push origin "$TAG"
+if [[ -z "$(remote_tag_commit "$TAG")" ]]; then
+  git rev-parse --quiet --verify "refs/tags/$TAG" >/dev/null ||
+    git tag -a "$TAG" -m "HYR Code $VERSION" "$COMMIT"
+  git push origin "$TAG"
+fi
 gh release create "$TAG" -R "$REPO" --verify-tag --latest \
   --title "HYR Code $VERSION" \
   --notes-file "$OUT/notes.md" \
