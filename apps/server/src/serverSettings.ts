@@ -264,7 +264,16 @@ export function applyProviderInstanceMutation(
 ): ServerSettings {
   const providerInstances = { ...settings.providerInstances };
   if (mutation.operation === "upsert" || mutation.operation === "create") {
-    providerInstances[mutation.instanceId] = mutation.instance;
+    const launcher = providerInstances[mutation.instanceId]?.launcher;
+    const keepsLauncher =
+      mutation.operation === "upsert" &&
+      mutation.clearLauncher !== true &&
+      launcher !== undefined &&
+      mutation.instance.launcher === undefined &&
+      mutation.instance.driver === providerInstances[mutation.instanceId]?.driver;
+    providerInstances[mutation.instanceId] = keepsLauncher
+      ? { ...mutation.instance, launcher }
+      : mutation.instance;
     return { ...settings, providerInstances };
   }
   const driver = providerInstances[mutation.instanceId]?.driver;

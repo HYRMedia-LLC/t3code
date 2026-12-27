@@ -388,6 +388,26 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
     }).pipe(Effect.provide(layerServerSettings())),
   );
 
+  it.effect("keeps a provider's launcher when an older client saves without the field", () =>
+    Effect.gen(function* () {
+      const service = yield* ServerSettingsModule.ServerSettingsService;
+      const instanceId = ProviderInstanceId.make("codex_gateway");
+      const instance = { driver: ProviderDriverKind.make("codex"), displayName: "Gateway" };
+      yield* service.updateProviderInstance({
+        operation: "create",
+        instanceId,
+        instance: { ...instance, launcher: "litellm" },
+      });
+
+      const upsert = { operation: "upsert", instanceId, instance } as const;
+      const renamed = yield* service.updateProviderInstance(upsert);
+      assert.equal(renamed.providerInstances[instanceId]?.launcher, "litellm");
+
+      const direct = yield* service.updateProviderInstance({ ...upsert, clearLauncher: true });
+      assert.isUndefined(direct.providerInstances[instanceId]?.launcher);
+    }).pipe(Effect.provide(layerServerSettings())),
+  );
+
   it.effect("refuses to save over a settings file it cannot parse", () =>
     Effect.gen(function* () {
       const config = yield* ServerConfig.ServerConfig;

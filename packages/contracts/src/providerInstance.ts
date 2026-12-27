@@ -139,6 +139,8 @@ export const ProviderInstanceMutation = Schema.Union([
     operation: Schema.Literal("upsert"),
     instanceId: ProviderInstanceId,
     instance: ProviderInstanceConfig,
+    /** Removes the stored launcher. Without it a missing one is kept: older clients drop the field. */
+    clearLauncher: Schema.optionalKey(Schema.Boolean),
   }),
   Schema.Struct({
     operation: Schema.Literal("remove"),
