@@ -1021,7 +1021,7 @@ export async function waitForRevertedMessage(
   requestId: CommandId,
   revert: () => Promise<void>,
   timeoutMs = 120_000,
-): Promise<ReadonlyArray<string>> {
+) {
   const threadAtom = environmentThreadDetails.stateAtom(threadRef);
   const readProjection = () => Option.getOrNull(appAtomRegistry.get(threadAtom).data);
   const initial = readProjection();
@@ -1047,7 +1047,8 @@ export async function waitForRevertedMessage(
       (await getMessages())(msg("The thread has changed. Select a message to rewind again.")),
     );
   }
-  return new Promise<ReadonlyArray<string>>((resolve, reject) => {
+  type Unrestored = NonNullable<typeof initial>["thread"]["rollbackUnrestored"];
+  return new Promise<Unrestored>((resolve, reject) => {
     let settled = false;
     let accepted = false;
     let unsubscribe = () => {};
@@ -1059,7 +1060,7 @@ export async function waitForRevertedMessage(
       unsubscribe();
       if (error !== undefined) return reject(error);
       const unrestored = readProjection()?.thread.rollbackUnrestored;
-      resolve(unrestored?.requestId === requestId ? unrestored.repositories : []);
+      resolve(unrestored?.requestId === requestId ? unrestored : null);
     };
     const inspect = () => {
       const thread = readProjection();
