@@ -1560,7 +1560,14 @@ const make = Effect.gen(function* () {
         const resolved = yield* Effect.uninterruptibleMask(() =>
           Effect.gen(function* () {
             yield* bumpSecretWriteGeneration;
-            const rollbackSecretChanges = yield* applySettingsSecretChanges(persisted.changes);
+            // The stored file names its secrets until it is replaced. Removing one first would, if the
+            // process ends in between, leave the old settings without a secret nobody can restore.
+            const writes = persisted.changes.filter((change) => change.kind !== "remove");
+            const written = new Set(writes.map((change) => change.secretName));
+            const removals = persisted.changes.filter(
+              (change) => change.kind === "remove" && !written.has(change.secretName),
+            );
+            const rollbackSecretChanges = yield* applySettingsSecretChanges(writes);
             const materializedExit = yield* Effect.exit(materializeSettingsSecrets(next));
             if (Exit.isFailure(materializedExit)) {
               yield* rollbackSecretChanges;
@@ -1571,6 +1578,20 @@ const make = Effect.gen(function* () {
               yield* rollbackSecretChanges;
               return yield* Effect.failCause(writeExit.cause);
             }
+            yield* Effect.forEach(
+              removals,
+              (removal) =>
+                secretStore.remove(removal.secretName).pipe(
+                  Effect.catch((cause) =>
+                    Effect.logWarning("failed to remove an unused settings secret", {
+                      providerInstanceId: removal.providerInstanceId,
+                      environmentVariable: removal.environmentVariable,
+                      cause,
+                    }),
+                  ),
+                ),
+              { discard: true },
+            );
             yield* Cache.set(settingsCache, cacheKey, {
               settings: next,
               parseFailure: Option.none(),
