@@ -916,7 +916,15 @@ export function EnvironmentProviderSettings({
       textGenerationModelSelection,
     });
     const result = await persistProviderInstance(
-      { operation: "upsert", instanceId, instance: next },
+      {
+        operation: "upsert",
+        instanceId,
+        instance: next,
+        ...(settings.providerInstances?.[instanceId]?.launcher !== undefined &&
+        next.launcher === undefined
+          ? { clearLauncher: true }
+          : {}),
+      },
       patch,
     );
     if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {

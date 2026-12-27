@@ -129,7 +129,7 @@ export const readGatewayUsage = Effect.fn("UsageService.readGatewayUsage")(funct
       instance.environment,
       hostEnvironment,
     );
-    const url = environment.LITELLM_PROXY_URL?.trim() ?? "";
+    const url = environment.LITELLM_PROXY_URL?.trim().replace(/\/+$/, "") ?? "";
     const entry = byUrl.get(url) ?? { environment, providers: new Set() };
     entry.providers.add(provider);
     byUrl.set(url, entry);

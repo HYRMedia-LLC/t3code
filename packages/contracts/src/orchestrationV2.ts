@@ -680,12 +680,14 @@ export const OrchestrationV2AppThread = Schema.Struct({
       }),
     ),
   ),
-  /** Repositories a completed rewind left as they were: none had a snapshot to go back to. */
+  /** Repositories a completed rewind did not restore: no snapshot to go back to, or see `message`. */
   rollbackUnrestored: Schema.optional(
     Schema.NullOr(
       Schema.Struct({
         requestId: CommandId,
         repositories: Schema.Array(TrimmedNonEmptyString),
+        /** Set when snapshots existed but restoring them failed. */
+        message: Schema.optional(TrimmedNonEmptyString),
       }),
     ),
   ),
