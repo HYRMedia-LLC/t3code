@@ -154,9 +154,9 @@ jobs:
         working-directory: apps/mobile
         run: |
           mkdir -p "$RUNNER_TEMP/fp/head" "$RUNNER_TEMP/fp/base"
-          npx expo-updates fingerprint:generate --platform ios > "$RUNNER_TEMP/fp/head/ios.json" &
+          pnpm exec expo-updates fingerprint:generate --platform ios > "$RUNNER_TEMP/fp/head/ios.json" &
           pid_ios=$!
-          npx expo-updates fingerprint:generate --platform android > "$RUNNER_TEMP/fp/head/android.json" &
+          pnpm exec expo-updates fingerprint:generate --platform android > "$RUNNER_TEMP/fp/head/android.json" &
           pid_android=$!
           wait "$pid_ios"
           wait "$pid_android"
@@ -181,9 +181,9 @@ jobs:
             echo "Install inputs unchanged; reusing node_modules for the base fingerprint."
           fi
           cd apps/mobile
-          npx expo-updates fingerprint:generate --platform ios > "$RUNNER_TEMP/fp/base/ios.json" &
+          pnpm exec expo-updates fingerprint:generate --platform ios > "$RUNNER_TEMP/fp/base/ios.json" &
           pid_ios=$!
-          npx expo-updates fingerprint:generate --platform android > "$RUNNER_TEMP/fp/base/android.json" &
+          pnpm exec expo-updates fingerprint:generate --platform android > "$RUNNER_TEMP/fp/base/android.json" &
           pid_android=$!
           wait "$pid_ios"
           wait "$pid_android"
