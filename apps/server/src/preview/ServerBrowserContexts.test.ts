@@ -160,7 +160,7 @@ describe("ServerBrowserContexts", () => {
     const { args, ignoreDefaultArgs } = launches.launch.mock.calls[0]![0]!;
     const isFeatures = (arg: string) => arg.startsWith("--disable-features=");
     const replaced = (ignoreDefaultArgs as string[]).filter(isFeatures);
-    expect(replaced).toEqual([expect.stringContaining("Translate")]);
+    expect(replaced).toEqual([expect.stringContaining("MediaRouter")]);
     expect(args!.filter(isFeatures)).toEqual([`${replaced[0]},WebAssemblyTrapHandler`]);
     await pool.close();
   });

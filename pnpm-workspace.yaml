@@ -251,6 +251,8 @@ overrides:
   vite: "catalog:"
   vite-plus: "catalog:"
   yaml: "catalog:"
+  # The OpenCode SDK pins 7.0.6, which mishandles Windows batch arguments (GHSA-ghv9-86vm-4v8m).
+  "cross-spawn@>=7.0.0 <7.1.0": 7.1.2
   # @vercel/routing-utils pins exactly 6.1.0, which has a ReDoS advisory (GHSA-9wv6-86v2-598j).
   "@vercel/routing-utils>path-to-regexp": 6.3.0
   # zod 3 has a high advisory (GHSA-mrhx-c7xc-m3w5) fixed only in 4.6.6. @vercel/config only
