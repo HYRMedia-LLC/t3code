@@ -1,4 +1,5 @@
-import type { ServerProviderUsageLimits, TurnTokenUsage } from "@t3tools/contracts";
+import type { ServerProviderUsageLimits } from "@t3tools/contracts/providerUsageLimits";
+import type { TurnTokenUsage } from "@t3tools/contracts/providerRuntime";
 import { bedrockModelId } from "@t3tools/shared/model";
 import * as Effect from "effect/Effect";
 import * as DateTime from "effect/DateTime";

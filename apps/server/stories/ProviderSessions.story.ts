@@ -1,5 +1,6 @@
 import { assert, describe, it } from "@effect/vitest";
-import { EnvironmentId, ProviderDriverKind, ScheduledTaskId } from "@t3tools/contracts";
+import { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
+import { EnvironmentId, ScheduledTaskId } from "@t3tools/contracts/baseSchemas";
 import { makeProviderFailure } from "@t3tools/provider-core/server/failure";
 
 import { Provider, Story, Thread } from "../testkit/story/Story.ts";

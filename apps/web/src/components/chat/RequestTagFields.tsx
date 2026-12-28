@@ -4,7 +4,7 @@ import {
   requestTagsFromFields,
   type RequestTagFieldsResult,
 } from "@t3tools/client-runtime/request-tag-fields";
-import { parseLiteLLMRequestTags } from "@t3tools/contracts";
+import { parseLiteLLMRequestTags } from "@t3tools/contracts/providerInstance";
 import { useMessages } from "gt-react";
 import { useId, useState } from "react";
 

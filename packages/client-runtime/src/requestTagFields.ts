@@ -2,7 +2,7 @@ import {
   isCategorizedLiteLLMRequestTag,
   REQUEST_TAG_MAX_CHARS,
   REQUEST_TAGS_MAX,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/providerInstance";
 import { mSource, msg, type M } from "gt-i18n";
 
 const REQUEST_TAG_FIELDS = [

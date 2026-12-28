@@ -1,10 +1,10 @@
+import { TurnTokenUsage } from "@t3tools/contracts/providerRuntime";
 import {
-  TurnTokenUsage,
   type UsageSummaryInput,
   type UsageModelSelector,
   type UsageTagCost,
   UsageReadError,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/usage";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";

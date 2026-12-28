@@ -2,12 +2,14 @@ import { runRanAfter } from "@t3tools/shared/orchestrationV2ThreadError";
 import {
   CommandId,
   MessageId,
-  type OrchestrationV2ProviderFailure,
-  type OrchestrationV2TurnItem,
   type ProviderSessionId,
   type RunId,
   type ThreadId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/baseSchemas";
+import {
+  type OrchestrationV2ProviderFailure,
+  type OrchestrationV2TurnItem,
+} from "@t3tools/contracts/orchestrationV2";
 import * as Effect from "effect/Effect";
 
 import { cancelledBeforeStart } from "./RestartBackgroundNote.ts";

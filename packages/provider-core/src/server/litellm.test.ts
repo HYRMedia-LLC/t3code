@@ -9,20 +9,24 @@ import { assert, describe, it } from "@effect/vitest";
 import {
   DEFAULT_SERVER_SETTINGS,
   ServerSettingsError,
+  type ServerSettings,
+} from "@t3tools/contracts/settings";
+import {
   ProviderDriverKind,
   ProviderInstanceId,
   REQUEST_TAGS_MAX,
+} from "@t3tools/contracts/providerInstance";
+import {
   ProviderSessionId,
   ProviderTurnId,
   RunAttemptId,
   ProviderThreadId,
   ThreadId,
   NodeId,
-  type OrchestrationV2ProviderCapabilities,
-  type ServerSettings,
-  type ProviderAuthState,
-  type ServerProvider,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/baseSchemas";
+import { type OrchestrationV2ProviderCapabilities } from "@t3tools/contracts/orchestrationV2";
+import { type ProviderAuthState } from "@t3tools/contracts/providerSetup";
+import { type ServerProvider } from "@t3tools/contracts/server";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { createModelCapabilities } from "@t3tools/shared/model";
 import * as Clock from "effect/Clock";

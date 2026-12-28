@@ -6,15 +6,14 @@
 import {
   isCategorizedLiteLLMRequestTag,
   parseLiteLLMRequestTags,
-  ProviderSetupError,
   REQUEST_TAG_MAX_CHARS,
-  type ModelCapabilities,
-  type ModelSelection,
-  type OrchestrationV2ProviderCapabilities,
   type ProviderInstanceId,
-  type ServerProvider,
-  type ServerProviderModel,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/providerInstance";
+import { ProviderSetupError } from "@t3tools/contracts/providerSetup";
+import { type ModelCapabilities } from "@t3tools/contracts/model";
+import { type ModelSelection } from "@t3tools/contracts/modelSelection";
+import { type OrchestrationV2ProviderCapabilities } from "@t3tools/contracts/orchestrationV2";
+import { type ServerProvider, type ServerProviderModel } from "@t3tools/contracts/server";
 import { parseGitRemoteRepository } from "@t3tools/shared/git";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { compareSemverVersions } from "@t3tools/shared/semver";

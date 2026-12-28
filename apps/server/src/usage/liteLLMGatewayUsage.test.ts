@@ -1,5 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
-import type { UsageProviderKind } from "@t3tools/contracts";
+import type { UsageProviderKind } from "@t3tools/contracts/usage";
 
 import { gatewayModelProvider, gatewayRecord, sumGatewayTags } from "./liteLLMGatewayUsage.ts";
 

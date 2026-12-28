@@ -1,4 +1,5 @@
-import type { ProviderInstanceId, ServerConfig } from "@t3tools/contracts";
+import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import type { ServerConfig } from "@t3tools/contracts/server";
 
 const REQUEST_TAG_DRIVERS: ReadonlySet<string> = new Set(["claudeAgent", "codex", "opencode"]);
 

@@ -2,7 +2,7 @@ import {
   sameRequestTags,
   type RequestTagFieldsResult,
 } from "@t3tools/client-runtime/request-tag-fields";
-import { parseLiteLLMRequestTags } from "@t3tools/contracts";
+import { parseLiteLLMRequestTags } from "@t3tools/contracts/providerInstance";
 import { TagIcon } from "lucide-react";
 import { useGT } from "gt-react";
 import { memo, useState } from "react";

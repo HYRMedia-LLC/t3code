@@ -1,4 +1,4 @@
-import type { ClaudeSettings, CodexSettings } from "@t3tools/contracts";
+import type { ClaudeSettings, CodexSettings } from "@t3tools/contracts/settings";
 import type { LiteLLMLauncherSpec } from "@t3tools/provider-core/server/litellm";
 import type { OpenCodeSettings } from "@t3tools/provider-opencode/settings";
 import { tokenizeCliArgs } from "@t3tools/shared/cliArgs";

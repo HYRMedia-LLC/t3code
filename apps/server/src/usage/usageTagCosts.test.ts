@@ -1,5 +1,6 @@
 import { assert, describe, it } from "@effect/vitest";
-import { UsageDay, type TurnTokenUsage } from "@t3tools/contracts";
+import { UsageDay } from "@t3tools/contracts/usage";
+import { type TurnTokenUsage } from "@t3tools/contracts/providerRuntime";
 import * as Effect from "effect/Effect";
 import * as SqlClient from "effect/sql/SqlClient";
 

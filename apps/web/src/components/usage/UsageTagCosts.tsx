@@ -1,10 +1,10 @@
+import { isCategorizedLiteLLMRequestTag } from "@t3tools/contracts/providerInstance";
 import {
-  isCategorizedLiteLLMRequestTag,
   type UsageGatewayTagCost,
   type UsageProviderKind,
   type UsageTagCost,
-} from "@t3tools/contracts";
-import { groupBy } from "effect/Array";
+} from "@t3tools/contracts/usage";
+import * as Arr from "effect/Array";
 import { msg, useGT, useMessages } from "gt-react";
 import type { MessageResolver } from "../../i18n/messages";
 import { useState } from "react";
@@ -114,7 +114,7 @@ export function UsageTagCosts({
   );
   matching.sort((a, b) => b.costUsd - a.costUsd || a.tag.localeCompare(b.tag));
   const peak = matching[0]?.costUsd ?? 0;
-  const groups = groupBy(matching.slice(0, 100), (row) => row.prefix);
+  const groups = Arr.groupBy(matching.slice(0, 100), (row) => row.prefix);
   const hiddenCount = tags.filter((tag) => hidden.has(tag)).length;
   const toggleTag = (tag: string, shown: boolean) =>
     setHiddenTags((previous) =>
