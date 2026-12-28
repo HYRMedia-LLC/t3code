@@ -96,9 +96,11 @@ jobs:
 
       # Claude Code needs bubblewrap and socat to keep the auth token out of the agent's commands.
       # Ubuntu 24.04 blocks the user namespaces that bubblewrap needs.
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - name: Install Claude Code
         run: |
-          npm install --prefix "$RUNNER_TEMP/claude-code" @anthropic-ai/claude-code@2.1.316
+          mkdir -p "$RUNNER_TEMP/claude-code"
+          pnpm --dir "$RUNNER_TEMP/claude-code" add --allow-build=@anthropic-ai/claude-code @anthropic-ai/claude-code@2.1.316
           echo "$RUNNER_TEMP/claude-code/node_modules/.bin" >>"$GITHUB_PATH"
           sudo apt-get install -y bubblewrap socat
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
