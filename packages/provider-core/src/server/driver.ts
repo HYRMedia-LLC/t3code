@@ -85,6 +85,11 @@ export interface ProviderInstance {
   /** Its text generation can investigate a checkout read-only, which review guides need. */
   readonly investigatesCheckout?: boolean;
   readonly auth?: ProviderAuthController;
+  /** Server-only. Read the current key at request time so SSO renewal takes effect. */
+  readonly liteLLMGateway?: {
+    readonly baseUrl: string;
+    readonly readKey: Effect.Effect<string | undefined>;
+  };
   /** When the login's allowance is narrower than the session credential binding. */
   readonly usageLimitKey?: string;
   readonly acpSessionManagement?: {

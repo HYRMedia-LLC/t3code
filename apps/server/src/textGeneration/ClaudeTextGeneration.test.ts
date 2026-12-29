@@ -296,9 +296,10 @@ it.layer(layerClaudeTextGenerationTest)("ClaudeTextGeneration", (it) => {
           output:
             "litellm: routing Claude Code through proxy at https://gateway.example\n" +
             JSON.stringify({
-              structured_output: {
-                title: "Use Claude home",
-              },
+              type: "result",
+              subtype: "success",
+              is_error: false,
+              result: JSON.stringify({ title: "Use Claude home", needsRefinement: false }),
             }),
           configDirMustBe: claudeConfigDir,
           claudeConfig: { homePath: claudeConfigDir },

@@ -8,6 +8,7 @@ import {
   TextGeneratorError,
   textGeneratorForSelection,
 } from "@t3tools/contracts/settings";
+import { liteLLMTextGeneratorKey } from "@t3tools/provider-core/server/litellm";
 import * as TextGenerationOperations from "@t3tools/provider-core/server/textGenerationOperations";
 import * as SecretResolver from "@t3tools/secret-provider-core/server/SecretResolver";
 import * as Context from "effect/Context";
@@ -17,6 +18,7 @@ import * as Layer from "effect/Layer";
 import * as Ref from "effect/Ref";
 import * as HttpClient from "effect/http/HttpClient";
 
+import * as ProviderInstanceRegistry from "../provider/ProviderInstanceRegistry.ts";
 import * as SecretResolverLayer from "../secrets/SecretResolver.ts";
 import { requireSettingsSecret } from "../secrets/settingsSecretValue.ts";
 import * as ServerSettings from "../serverSettings.ts";
@@ -59,6 +61,7 @@ const generatorLabel = (config: TextGeneratorConfig) => {
 /** @public */
 export const make = Effect.gen(function* () {
   const settingsService = yield* ServerSettings.ServerSettingsService;
+  const registry = yield* ProviderInstanceRegistry.ProviderInstanceRegistry;
   const secrets = yield* SecretResolver.SecretResolver;
   const http = yield* HttpClient.HttpClient;
   const modelCache = yield* Ref.make(new Map<ProviderInstanceId, CachedModels>());
@@ -79,13 +82,17 @@ export const make = Effect.gen(function* () {
     return textGeneratorForSelection(settings, id);
   });
 
-  const connect = Effect.fn("TextGenerators.connect")(function* (config: TextGeneratorConfig) {
-    const label = generatorLabel(config);
-    const apiKey = yield* requireSettingsSecret(secrets, config.apiKey).pipe(
-      Effect.mapError((cause) => new TextGeneratorRequestError({ detail: cause.message, cause })),
-    );
-    return { baseUrl: config.baseUrl, apiKey, label } satisfies TextGeneratorConnection;
-  });
+  const connect = Effect.fn("TextGenerators.connect")(
+    function* (config: TextGeneratorConfig) {
+      const label = generatorLabel(config);
+      const apiKey =
+        config.apiKey === "" && config.kind === "openaiCompatible"
+          ? yield* liteLLMTextGeneratorKey(yield* registry.listInstances, config.baseUrl)
+          : yield* requireSettingsSecret(secrets, config.apiKey);
+      return { baseUrl: config.baseUrl, apiKey, label } satisfies TextGeneratorConnection;
+    },
+    Effect.mapError((cause) => new TextGeneratorRequestError({ detail: cause.message, cause })),
+  );
 
   const runnerFor =
     (config: TextGeneratorConfig): TextGenerationOperations.Runner =>

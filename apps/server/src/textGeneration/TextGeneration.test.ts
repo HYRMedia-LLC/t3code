@@ -201,6 +201,7 @@ it.effect.each(PREFLIGHT_PRIMARY_STATES)("text generation preflight: %s", (prima
         Layer.mergeAll(
           layerProviderInstanceRegistry(instances),
           TextGenerators.layer.pipe(
+            Layer.provide(ProviderInstanceRegistry.layerEmpty),
             Layer.provide(
               Layer.succeed(
                 HttpClient.HttpClient,
@@ -303,6 +304,7 @@ it.effect.each(["openrouter", "opencode"] as const)(
             Layer.mergeAll(
               layerProviderInstanceRegistry(instances),
               TextGenerators.layer.pipe(
+                Layer.provide(ProviderInstanceRegistry.layerEmpty),
                 Layer.provide(
                   Layer.succeed(
                     HttpClient.HttpClient,
@@ -389,6 +391,7 @@ it.effect("a provider update does not hold a branch name past its timeout", () =
         Layer.mergeAll(
           layerProviderInstanceRegistry([instance]),
           TextGenerators.layer.pipe(
+            Layer.provide(ProviderInstanceRegistry.layerEmpty),
             Layer.provide(
               Layer.succeed(
                 HttpClient.HttpClient,

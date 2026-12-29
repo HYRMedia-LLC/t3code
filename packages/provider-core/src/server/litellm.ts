@@ -75,6 +75,7 @@ export type LiteLLMAuthState =
   | { readonly status: "unauthenticated" | "unavailable"; readonly message: string };
 
 export interface LiteLLMStatus {
+  readonly usesApiKey?: boolean;
   readonly usage?: LiteLLMUsage;
   readonly auth: LiteLLMAuthState;
   /** Gateway model ids; absent while signed out or when the gateway could not list them. */
@@ -364,8 +365,11 @@ export const applyLiteLLMStatus = (
         reason: "probeFailed",
         message: "LiteLLM budget is unavailable.",
       }),
-    setup: { ...snapshot.setup, canAuthenticate: true, canInstall: false },
-    auth: { status: authenticated ? "authenticated" : "unauthenticated", label: "LiteLLM SSO" },
+    setup: { ...snapshot.setup, canAuthenticate: !status.usesApiKey, canInstall: false },
+    auth: {
+      status: authenticated ? "authenticated" : "unauthenticated",
+      label: status.usesApiKey ? "LiteLLM API key" : "LiteLLM SSO",
+    },
     models: markGatewayModels(models, status.models, listedModelGatewayId),
   };
   if (status.auth.status !== "authenticated" || !snapshot.enabled)
@@ -394,9 +398,34 @@ export const readLiteLLMGatewayKey = Effect.fn("LiteLLM.readGatewayKey")(functio
 ) {
   const baseUrl = environment.LITELLM_PROXY_URL?.trim();
   if (!baseUrl) return Option.none();
+  const configured = environment.LITELLM_PROXY_API_KEY?.trim();
+  if (configured) return Option.some({ baseUrl, token: configured });
   const token = yield* runLite(["auth", "print-token"], environment).pipe(Effect.option);
   const key = Option.isSome(token) && token.value.code === 0 ? token.value.stdout.trim() : "";
   return key ? Option.some({ baseUrl, token: key }) : Option.none();
+});
+
+export const liteLLMTextGeneratorKey = Effect.fn("LiteLLM.textGeneratorKey")(function* (
+  instances: ReadonlyArray<ProviderInstance>,
+  url: string,
+) {
+  const baseUrl = url.replace(/\/+$/, "");
+  let selected: string | undefined;
+  for (const instance of instances) {
+    const gateway = instance.liteLLMGateway;
+    if (!instance.enabled || !gateway) continue;
+    // Different tenants can share an origin. Only accept the gateway path and its API root.
+    if (baseUrl !== gateway.baseUrl && baseUrl !== `${gateway.baseUrl}/v1`) continue;
+    const key = yield* gateway.readKey;
+    if (!key) continue;
+    if (selected && selected !== key)
+      return yield* new LiteLLMGatewayError({
+        detail:
+          "Multiple LiteLLM accounts use this gateway. Set an API key for this text generator.",
+      });
+    selected = key;
+  }
+  return selected ?? "";
 });
 
 const checkStatus = Effect.fn("LiteLLM.checkStatus")(function* (
@@ -418,30 +447,49 @@ const checkStatus = Effect.fn("LiteLLM.checkStatus")(function* (
         message: `LiteLLM CLI ${cliVersion} is too old. Update it to ${MINIMUM_LITELLM_CLI_VERSION} or later.`,
       },
     };
-  // The key stays on the server and is used only for this gateway probe.
-  const token = yield* runLite(["auth", "print-token"], environment).pipe(Effect.option);
-  if (Option.isNone(token) || token.value.code !== 0)
-    return {
-      auth: {
-        status: "unauthenticated",
-        message: liteLLMSignedOutMessage(
-          Option.isSome(token) ? token.value.stderr : "",
-          hasGatewayUrl,
-        ),
-      },
-    };
+  // `lite auth print-token` only reads stored logins. Harnesses prefer the configured key.
+  const configured = environment.LITELLM_PROXY_API_KEY?.trim();
+  let key = configured;
+  if (!key) {
+    const token = yield* runLite(["auth", "print-token"], environment).pipe(Effect.option);
+    if (Option.isNone(token) || token.value.code !== 0 || !token.value.stdout.trim())
+      return {
+        auth: {
+          status: "unauthenticated",
+          message: liteLLMSignedOutMessage(
+            Option.isSome(token) ? token.value.stderr : "",
+            hasGatewayUrl,
+          ),
+        },
+      };
+    key = token.value.stdout.trim();
+  }
   const models = yield* runLite(["models", "list", "--format", "json"], environment).pipe(
     Effect.map((result) => (result.code === 0 ? parseLiteLLMModelIds(result.stdout) : undefined)),
     Effect.orElseSucceed(() => undefined),
   );
+  if (configured && models === undefined)
+    return {
+      usesApiKey: true,
+      auth: {
+        status: "unavailable",
+        message:
+          "LiteLLM: Could not list models with the configured API key. Check the gateway URL and key.",
+      },
+    };
   const usage = hasGatewayUrl
     ? yield* readLiteLLMUsage(
         environment.LITELLM_PROXY_URL!.trim(),
-        token.value.stdout.trim(),
+        key,
         DateTime.formatIso(yield* DateTime.now),
       )
     : undefined;
-  return { auth: { status: "authenticated" }, models, ...(usage ? { usage } : {}) };
+  return {
+    usesApiKey: Boolean(configured),
+    auth: { status: "authenticated" },
+    models,
+    ...(usage ? { usage } : {}),
+  };
 });
 
 export interface LiteLLMLauncherSpec<Config> {
@@ -680,8 +728,9 @@ export const withLiteLLMLauncher = <Config, R, UsageR>(
     const processEnv = yield* mergeProviderInstanceEnvironment(input.environment);
     const resolveExecutable = yield* SpawnExecutableResolution;
     const gatewayUrl = processEnv.LITELLM_PROXY_URL?.trim().replace(/\/+$/, "");
+    const usesApiKey = Boolean(processEnv.LITELLM_PROXY_API_KEY?.trim());
     const claudeLite =
-      spec.harness === "claude" && gatewayUrl && !processEnv.LITELLM_PROXY_API_KEY?.trim()
+      spec.harness === "claude" && gatewayUrl && !usesApiKey
         ? yield* Effect.promise(async () => resolveExecutable("lite", platform, processEnv)).pipe(
             Effect.map((resolved) => (resolved === undefined ? undefined : path.resolve(resolved))),
           )
@@ -733,7 +782,7 @@ export const withLiteLLMLauncher = <Config, R, UsageR>(
     // The Claude helper renews inside the running process. The other launchers
     // keep a startup key, so renew it before starting the next process.
     const launchGeneration = Effect.gen(function* () {
-      if (claudeLite) {
+      if (claudeLite || usesApiKey) {
         const { models } = yield* status;
         return models === undefined ? undefined : modelListKey(models);
       }
@@ -897,11 +946,13 @@ export const withLiteLLMLauncher = <Config, R, UsageR>(
       }
       return { instanceId, model: replacement.slug };
     });
-    const auth = yield* makeLiteLLMAuth({
-      instanceId: input.instanceId,
-      environment: processEnv,
-      onChange: snapshot.refresh,
-    });
+    const auth = usesApiKey
+      ? undefined
+      : yield* makeLiteLLMAuth({
+          instanceId: input.instanceId,
+          environment: processEnv,
+          onChange: snapshot.refresh,
+        });
     if (input.enabled && claudeLite && gatewayUrl) {
       const renewIdleLogin = liteLLMAuthGate.withPermitsIfAvailable(1)(
         Effect.gen(function* () {
@@ -938,15 +989,27 @@ export const withLiteLLMLauncher = <Config, R, UsageR>(
         Effect.forkScoped,
       );
     }
+    const { auth: _driverAuth, ...gatewayInstance } = instance;
     const adapter = instance.orchestrationAdapter;
     const perThreadSessions = (capabilities: OrchestrationV2ProviderCapabilities) => ({
       ...capabilities,
       sessions: { ...capabilities.sessions, supportsMultipleProviderThreadsPerSession: false },
     });
     return {
-      ...instance,
+      ...gatewayInstance,
+      ...(gatewayUrl
+        ? {
+            liteLLMGateway: {
+              baseUrl: gatewayUrl,
+              readKey: readLiteLLMGatewayKey(processEnv).pipe(
+                Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
+                Effect.map((key) => Option.getOrUndefined(key)?.token),
+              ),
+            },
+          }
+        : {}),
       snapshot,
-      auth,
+      ...(auth ? { auth } : {}),
       invalidateCaches: Ref.set(cached, undefined).pipe(
         Effect.andThen(instance.invalidateCaches ?? Effect.void),
       ),
@@ -970,7 +1033,9 @@ export const withLiteLLMLauncher = <Config, R, UsageR>(
               driver: adapter.driver,
               providerSessionId: session.providerSessionId,
               cause: new LiteLLMGatewayError({
-                detail: `${current.auth.message} Sign in again in Settings > Providers.`,
+                detail: usesApiKey
+                  ? current.auth.message
+                  : `${current.auth.message} Sign in again in Settings > Providers.`,
               }),
             });
           const launchPolicy = yield* withLaunchEnvironment(session.runtimePolicy);

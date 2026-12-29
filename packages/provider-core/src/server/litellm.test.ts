@@ -55,6 +55,7 @@ import { knownProviderFailureMessage } from "./failure.ts";
 import {
   applyLiteLLMStatus,
   liteLLMClaudeLaunch,
+  liteLLMTextGeneratorKey,
   liteLLMCallbackTarget,
   liteLLMShimScript,
   liteLLMSignedOutMessage,
@@ -651,6 +652,59 @@ describe.skipIf(windowsHost)("withLiteLLMLauncher", () => {
       assert.equal((yield* run(["--version"])).stdout.trim(), "2.1.0 (Claude Code)");
       assert.include((yield* run(["--print", "hi"])).stdout, "lite-ran claude --print hi");
       assert.notInclude(fixture.calls().join("\n"), "--version");
+    }).pipe(Effect.scoped, Effect.provide(testServices)),
+  );
+
+  it.live("shares the current login only with the matching text generator endpoint", () =>
+    Effect.gen(function* () {
+      using fixture = makeFixture();
+      fixture.environment.LITELLM_PROXY_URL = "https://gw.example/team/";
+      signIn(fixture);
+      const instance = yield* createLiteLLMInstance(fixture, []);
+      const key = (url: string) => liteLLMTextGeneratorKey([instance], url);
+      assert.equal(yield* key("https://gw.example/other/v1"), "");
+      assert.equal(yield* key("https://gw.example/team/v1/other"), "");
+      assert.equal(yield* key("https://gw.example.evil/team"), "");
+      assert.equal(yield* key("https://gw.example/team"), "sk-live-key");
+      NodeFS.writeFileSync(NodePath.join(fixture.dir, "key"), "sk-renewed");
+      assert.equal(yield* key("https://gw.example/team/v1/"), "sk-renewed");
+      const other = {
+        ...instance,
+        liteLLMGateway: { baseUrl: "https://gw.example/team", readKey: Effect.succeed("sk-other") },
+      };
+      assert.equal(
+        yield* liteLLMTextGeneratorKey(
+          [instance, { ...other, enabled: false }],
+          "https://gw.example/team",
+        ),
+        "sk-renewed",
+      );
+      const conflict = yield* Effect.flip(
+        liteLLMTextGeneratorKey([instance, other], "https://gw.example/team"),
+      );
+      assert.match(conflict.message, /Multiple LiteLLM accounts/);
+    }).pipe(Effect.scoped, Effect.provide(testServices)),
+  );
+
+  it.live("uses the configured proxy key without a stored login for text generation", () =>
+    Effect.gen(function* () {
+      using fixture = makeFixture();
+      fixture.environment.LITELLM_PROXY_API_KEY = "sk-configured";
+      setGatewayModels(fixture, ["gateway-alias"]);
+      const instance = yield* createLiteLLMInstance(fixture, []);
+      titleSelections.length = 0;
+      yield* instance.textGeneration.generateThreadTitle({
+        cwd: fixture.dir,
+        message: "hi",
+        modelSelection: { instanceId, model: "retired" },
+      });
+      assert.deepEqual(titleSelections, [{ instanceId, model: "gateway-alias" }]);
+      const snapshot = yield* instance.snapshot.getSnapshot;
+      assert.equal(snapshot.status, "ready");
+      assert.isFalse(snapshot.setup?.canAuthenticate);
+      assert.isUndefined(instance.auth);
+      assert.notInclude(JSON.stringify(snapshot), "sk-configured");
+      assert.notInclude(fixture.calls(), "auth print-token");
     }).pipe(Effect.scoped, Effect.provide(testServices)),
   );
 

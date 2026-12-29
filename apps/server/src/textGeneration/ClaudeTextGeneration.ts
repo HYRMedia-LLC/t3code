@@ -89,13 +89,17 @@ const NO_SESSION_PERSISTENCE_REJECTED = `error: unknown option '${NO_SESSION_PER
 const IMAGES_UNSUPPORTED =
   /image[^\n]*(?:not support|unsupported)|(?:not support|unsupported)[^\n]*image/i;
 
-const ClaudeOutputEnvelope = Schema.Struct({
-  structured_output: Schema.Unknown,
-});
-const ClaudeOutputMessage = Schema.Struct({
-  type: Schema.String,
+const claudeResultFields = {
   structured_output: Schema.optionalKey(Schema.Unknown),
+  subtype: Schema.optionalKey(Schema.String),
+  is_error: Schema.optionalKey(Schema.Boolean),
+  result: Schema.optionalKey(Schema.String),
+};
+const ClaudeOutputEnvelope = Schema.Struct({
+  ...claudeResultFields,
+  type: Schema.optionalKey(Schema.String),
 });
+const ClaudeOutputMessage = Schema.Struct({ ...claudeResultFields, type: Schema.String });
 const isClaudeOutputEnvelope = Schema.is(ClaudeOutputEnvelope);
 
 const encodeJsonString = Schema.encodeEffect(Schema.fromJsonString(Schema.Unknown));
@@ -483,8 +487,17 @@ export const makeClaudeTextGeneration = Effect.fn("makeClaudeTextGeneration")(fu
       ? output
       : output.findLast((message) => message.type === "result");
 
+    // Gateway models can return JSON as text without calling Claude's StructuredOutput tool.
+    const value =
+      envelope?.structured_output ??
+      (envelope?.type === "result" &&
+      envelope.subtype === "success" &&
+      envelope.is_error === false &&
+      envelope.result !== undefined
+        ? Option.getOrUndefined(decodeJsonOption(envelope.result))
+        : undefined);
     const decodeOutput = Schema.decodeEffect(outputSchemaJson);
-    return yield* decodeOutput(envelope?.structured_output).pipe(
+    return yield* decodeOutput(value).pipe(
       Effect.catchTags({
         SchemaError: (cause) =>
           Effect.fail(

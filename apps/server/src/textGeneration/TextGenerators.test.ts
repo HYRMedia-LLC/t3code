@@ -10,6 +10,7 @@ import * as Schema from "effect/Schema";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import { expect, vi } from "vite-plus/test";
 
+import * as ProviderInstanceRegistry from "../provider/ProviderInstanceRegistry.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import { SECRET_REDACTED } from "../settingsSecrets.ts";
 import * as TextGenerators from "./TextGenerators.ts";
@@ -28,6 +29,7 @@ const layer = (generator: Partial<TextGeneratorConfig>, policy?: ManagedPolicySu
         policy,
       ),
     ),
+    Layer.provide(ProviderInstanceRegistry.layerEmpty),
     Layer.provide(FetchHttpClient.layer),
     Layer.provide(NodeServices.layer),
     Layer.provide(NodeCrypto.layer),

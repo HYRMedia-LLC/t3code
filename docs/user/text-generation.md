@@ -12,6 +12,8 @@ Open **Settings → Providers → Text generators → Add generator** (**Add tex
 - **OpenRouter**: Enter an OpenRouter API key to use any model it serves.
 - **Custom (OpenAI-compatible)**: Enter a base URL (e.g. Ollama at `http://localhost:11434/v1` or LM Studio—`localhost` resolves on the environment's server).
 
+For [LiteLLM](./providers-litellm.md), select **Custom (OpenAI-compatible)**. Enter the gateway URL or that URL with `/v1` at the end. Leave the API key empty to use the credentials of an enabled LiteLLM provider on this server. If the providers use different keys for the same gateway, enter the key for the account you want to use.
+
 Click **Test** beside a model picker to verify the key works, or **Show models** to refresh the catalog. On mobile, **Test** and **Models** are on the generator's own page; pull the list down to refresh it. Disabling or removing a generator falls back to the environment's default text generation model.
 
 ## Limitations
