@@ -18,6 +18,7 @@ import { deepMerge } from "@t3tools/shared/Struct";
 import * as TextGenerationOperations from "@t3tools/provider-core/server/textGenerationOperations";
 import {
   normalizeCliError,
+  stripLiteLLMRoutingNotice,
   toJsonSchemaObject,
 } from "@t3tools/provider-core/server/textGenerationUtils";
 import {
@@ -403,7 +404,9 @@ export const makeClaudeTextGeneration = Effect.fn("makeClaudeTextGeneration")(fu
 
       // stream-json prints one message per line and ends with the result message.
       return {
-        stdout: streamJson ? (stdout.trim().split("\n").at(-1) ?? "") : stdout,
+        stdout: streamJson
+          ? (stdout.trim().split("\n").at(-1) ?? "")
+          : stripLiteLLMRoutingNotice(stdout),
         stderr,
         exitCode,
       };

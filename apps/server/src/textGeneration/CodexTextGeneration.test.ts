@@ -36,6 +36,7 @@ interface FakeCodexInput {
   lifecyclePort?: number;
   requireArg?: string;
   forbidArg?: string;
+  mcpListPrefix?: string;
   mcpServers?: ReadonlyArray<{ name: string; enabled: boolean }> | number;
   requiredCwd?: string;
   requireInstructions?: string;
@@ -48,6 +49,7 @@ function makeFakeCodexBinary(dir: string, input: FakeCodexInput) {
   const check = JSON.stringify({
     requireArg: input.requireArg ?? null,
     forbidArg: input.forbidArg ?? null,
+    mcpListPrefix: input.mcpListPrefix ?? "",
     mcpServers: input.mcpServers ?? [],
     requiredCwd: input.requiredCwd ?? null,
     requireInstructions: input.requireInstructions ?? null,
@@ -81,7 +83,7 @@ function makeFakeCodexBinary(dir: string, input: FakeCodexInput) {
             ]),
         "if (isMcpList) {",
         '  if (typeof check.mcpServers === "number") process.exit(check.mcpServers);',
-        "  process.stdout.write(JSON.stringify(check.mcpServers));",
+        "  process.stdout.write(check.mcpListPrefix + JSON.stringify(check.mcpServers));",
         "  process.exit(0);",
         "}",
         'const originalArgs = ` ${args.join(" ")} `;',
@@ -302,24 +304,46 @@ it.layer(layerCodexTextGenerationTest)("CodexTextGeneration", (it) => {
       ),
   );
 
-  it.effect("does not generate when Codex cannot list its MCP servers", () =>
+  it.effect("disables MCP servers when LiteLLM prints its routing notice before the list", () =>
     withFakeCodexEnv(
       {
-        output: JSON.stringify({ branch: "remove-default-shapes" }),
-        mcpServers: 2,
+        output: JSON.stringify({ title: "Gateway title" }),
+        mcpListPrefix: "litellm: routing Codex through proxy at https://gateway.example\n",
+        mcpServers: [{ name: "example", enabled: true }],
+        requireArg: "--config mcp_servers.example.enabled=false",
       },
       (textGeneration) =>
         Effect.gen(function* () {
-          const error = yield* textGeneration
-            .generateBranchName({
-              cwd: process.cwd(),
-              message: "Remove default shapes from characters",
-              modelSelection: DEFAULT_TEST_MODEL_SELECTION,
-            })
-            .pipe(Effect.flip);
-          expect(error.detail).toContain("could not list its MCP servers");
+          const result = yield* textGeneration.generateThreadTitle({
+            cwd: process.cwd(),
+            message: "Describe this change",
+            modelSelection: DEFAULT_TEST_MODEL_SELECTION,
+          });
+          expect(result.title).toBe("Gateway title");
         }),
     ),
+  );
+
+  it.effect.each([{ mcpServers: 2 }, { mcpListPrefix: "unexpected output\n" }])(
+    "does not generate when Codex cannot list its MCP servers (%j)",
+    (failure) =>
+      withFakeCodexEnv(
+        {
+          output: JSON.stringify({ branch: "remove-default-shapes" }),
+          ...failure,
+        },
+        (textGeneration) =>
+          Effect.gen(function* () {
+            const error = yield* textGeneration
+              .generateBranchName({
+                cwd: process.cwd(),
+                message: "Remove default shapes from characters",
+                modelSelection: DEFAULT_TEST_MODEL_SELECTION,
+              })
+              .pipe(Effect.flip);
+            expect(error.detail).toContain("could not list its MCP servers");
+          }),
+      ),
   );
 
   it.effect("keeps user hooks off over launch args that turn them on", () =>

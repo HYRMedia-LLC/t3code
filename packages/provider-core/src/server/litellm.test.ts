@@ -26,6 +26,7 @@ import {
 } from "@t3tools/contracts/baseSchemas";
 import { type OrchestrationV2ProviderCapabilities } from "@t3tools/contracts/orchestrationV2";
 import { type ProviderAuthState } from "@t3tools/contracts/providerSetup";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
 import { type ServerProvider } from "@t3tools/contracts/server";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { createModelCapabilities } from "@t3tools/shared/model";
@@ -105,6 +106,8 @@ const snapshot = (overrides: Partial<ServerProvider> = {}): ServerProvider => ({
   ...overrides,
 });
 
+const listed = (slug: string) => ({ slug, name: slug, isCustom: false, capabilities: null });
+
 describe("applyLiteLLMStatus", () => {
   it("lists gateway models, keeping known entries and user custom models", () => {
     const result = applyLiteLLMStatus(
@@ -132,7 +135,6 @@ describe("applyLiteLLMStatus", () => {
   });
 
   it("marks only the harness-listed models the gateway serves", () => {
-    const listed = (slug: string) => ({ slug, name: slug, isCustom: false, capabilities: null });
     const harnessSnapshot = snapshot({
       models: [listed("litellm/gpt-5"), listed("openai/gpt-5"), listed("litellm/retired")],
     });
@@ -309,7 +311,7 @@ interface FakeConfig {
   readonly homePath: string;
 }
 
-const titleModels: Array<string> = [];
+const titleSelections: Array<ModelSelection> = [];
 const startedTurns: Array<string> = [];
 const sessionTags: Array<string | undefined> = [];
 
@@ -349,10 +351,16 @@ const writeKeyExpiry = (fixture: ReturnType<typeof makeFixture>, expiresAt: numb
 };
 const farExpiry = Math.floor(Date.UTC(2099, 0, 1) / 1_000);
 
+interface HarnessModels {
+  readonly current: ReadonlyArray<string>;
+  readonly refreshed?: ReadonlyArray<string>;
+}
+
 const makeInnerDriver = (
   created: Array<ProviderDriverCreateInput<FakeConfig>>,
   events = Stream.empty as Stream.Stream<import("./ProviderAdapter.ts").ProviderAdapterEvent>,
   runtimeOverrides: Partial<ProviderAdapterSessionRuntime> = {},
+  listedModels?: HarnessModels,
 ) =>
   ({
     driverKind: ProviderDriverKind.make("claudeAgent"),
@@ -362,7 +370,12 @@ const makeInnerDriver = (
     create: (input) =>
       Effect.sync(() => {
         created.push(input);
-        const current = Effect.succeed(snapshot({ auth: { status: "unknown" } }));
+        const current = Effect.succeed(
+          snapshot({
+            auth: { status: "unknown" },
+            ...(listedModels && { models: listedModels.current.map(listed) }),
+          }),
+        );
         return {
           instanceId: input.instanceId,
           driverKind: ProviderDriverKind.make("claudeAgent"),
@@ -375,7 +388,9 @@ const makeInnerDriver = (
           snapshot: {
             resolveMaintenance: () => Effect.die("unused"),
             getSnapshot: current,
-            refresh: current,
+            refresh: listedModels?.refreshed
+              ? Effect.succeed(snapshot({ models: listedModels.refreshed.map(listed) }))
+              : current,
             streamChanges: Stream.empty,
             applyUsageLimits: () => Effect.void,
           },
@@ -403,7 +418,7 @@ const makeInnerDriver = (
             generateReviewGuide: () => Effect.die("unused"),
             generateThreadTitle: (request) =>
               Effect.sync(() => {
-                titleModels.push(request.modelSelection.model);
+                titleSelections.push(request.modelSelection);
                 return { title: "Title" };
               }),
           },
@@ -419,6 +434,7 @@ const createLiteLLMInstance = (
   options: {
     readonly settings?: ServerSettings | ServerSettingsError;
     readonly harness?: LiteLLMHarness;
+    readonly listedModels?: HarnessModels;
     readonly events?: Stream.Stream<import("./ProviderAdapter.ts").ProviderAdapterEvent>;
     readonly httpClient?: HttpClient.HttpClient;
     readonly runtimeOverrides?: Partial<ProviderAdapterSessionRuntime>;
@@ -429,12 +445,12 @@ const createLiteLLMInstance = (
     ? Effect.fail(settings)
     : Effect.succeed(settings);
   const driver = withLiteLLMLauncher(
-    makeInnerDriver(created, options.events, options.runtimeOverrides),
+    makeInnerDriver(created, options.events, options.runtimeOverrides, options.listedModels),
     {
       harness: options.harness ?? "claude",
       configure: (config, launch) =>
         Effect.succeed({ ...config, binaryPath: launch.binaryPath, homePath: launch.homeDir }),
-      gatewayModelCapabilities: capabilities,
+      ...(options.listedModels ? {} : { gatewayModelCapabilities: capabilities }),
       ...(options.harness === "opencode"
         ? {
             listedModelGatewayId: (slug: string) =>
@@ -665,7 +681,7 @@ describe.skipIf(windowsHost)("withLiteLLMLauncher", () => {
       );
       assert.include(fixture.calls(), "login --pkce");
 
-      titleModels.length = 0;
+      titleSelections.length = 0;
       for (const model of ["gpt-6-luna", "my-alias", "alias"]) {
         yield* instance.textGeneration.generateThreadTitle({
           cwd: fixture.dir,
@@ -673,7 +689,10 @@ describe.skipIf(windowsHost)("withLiteLLMLauncher", () => {
           modelSelection: { instanceId, model },
         });
       }
-      assert.deepEqual(titleModels, ["gpt-5", "my-alias", "alias"]);
+      assert.deepEqual(
+        titleSelections.map((selection) => selection.model),
+        ["gpt-5", "my-alias", "alias"],
+      );
 
       for (const reason of ["revoke-unavailable", "credential-read-only"]) {
         const unavailable = NodePath.join(fixture.dir, reason);
@@ -685,6 +704,96 @@ describe.skipIf(windowsHost)("withLiteLLMLauncher", () => {
       }
       assert.equal((yield* auth.logout(Effect.void)).message, "Signed out.");
       assert.equal((yield* instance.snapshot.getSnapshot).auth.status, "unauthenticated");
+    }).pipe(Effect.scoped, Effect.provide(testServices)),
+  );
+
+  it.live.each([
+    {
+      name: "refreshes a stale OpenCode catalog",
+      harness: "opencode",
+      listedModels: { current: ["litellm/old"], refreshed: ["litellm/my-new"] },
+      model: "litellm/old",
+      expected: "litellm/my-new",
+    },
+    {
+      name: "refreshes a stale Codex catalog",
+      harness: "codex",
+      listedModels: { current: ["my-old"], refreshed: ["my-new"] },
+      model: "old",
+      expected: "my-new",
+    },
+    {
+      name: "pins a Codex alias to its gateway slug over a stale exact match",
+      harness: "codex",
+      listedModels: { current: ["other", "new", "my-new"] },
+      model: "new",
+      expected: "my-new",
+    },
+  ] as const)("$name", ({ harness, listedModels, model, expected }) =>
+    Effect.gen(function* () {
+      using fixture = makeFixture();
+      signIn(fixture);
+      setGatewayModels(fixture, ["other", "my-new"]);
+      const instance = yield* createLiteLLMInstance(fixture, [], { harness, listedModels });
+      titleSelections.length = 0;
+      yield* instance.textGeneration.generateThreadTitle({
+        cwd: fixture.dir,
+        message: "hi",
+        modelSelection: {
+          instanceId,
+          model,
+          options: [{ id: "reasoningEffort", value: "high" }],
+        },
+      });
+      assert.deepEqual(titleSelections, [{ instanceId, model: expected }]);
+    }).pipe(Effect.scoped, Effect.provide(testServices)),
+  );
+
+  it.live("stops generation if a refresh still lists only retired gateway models", () =>
+    Effect.gen(function* () {
+      using fixture = makeFixture();
+      signIn(fixture);
+      const instance = yield* createLiteLLMInstance(fixture, [], {
+        harness: "opencode",
+        listedModels: { current: ["litellm/old", "direct/other"] },
+      });
+      titleSelections.length = 0;
+      const error = yield* instance.textGeneration
+        .generateThreadTitle({
+          cwd: fixture.dir,
+          message: "hi",
+          modelSelection: { instanceId, model: "litellm/old" },
+        })
+        .pipe(Effect.flip);
+      assert.equal(error.operation, "generateThreadTitle");
+      assert.include(error.detail, "LiteLLM");
+      assert.isEmpty(titleSelections);
+    }).pipe(Effect.scoped, Effect.provide(testServices)),
+  );
+
+  it.live("keeps OpenCode text generation on the gateway when a selected model disappears", () =>
+    Effect.gen(function* () {
+      using fixture = makeFixture();
+      signIn(fixture);
+      const instance = yield* createLiteLLMInstance(fixture, [], {
+        harness: "opencode",
+        listedModels: { current: ["direct/other", "litellm/stale", "litellm/gpt-5"] },
+      });
+      titleSelections.length = 0;
+      const options = [{ id: "variant", value: "high" }];
+      for (const model of ["litellm/retired", "litellm/stale", "litellm/gpt-5", "direct/other"]) {
+        yield* instance.textGeneration.generateThreadTitle({
+          cwd: fixture.dir,
+          message: "hi",
+          modelSelection: { instanceId, model, options },
+        });
+      }
+      assert.deepEqual(titleSelections, [
+        { instanceId, model: "litellm/gpt-5" },
+        { instanceId, model: "litellm/gpt-5" },
+        { instanceId, model: "litellm/gpt-5", options },
+        { instanceId, model: "direct/other", options },
+      ]);
     }).pipe(Effect.scoped, Effect.provide(testServices)),
   );
 
