@@ -9,6 +9,14 @@ const decodeJsonThreadTitle = Schema.decodeOption(
   Schema.fromJsonString(Schema.Struct({ title: Schema.String })),
 );
 
+// `lite` writes this notice to stdout before the harness writes its JSON.
+export function stripLiteLLMRoutingNotice(stdout: string): string {
+  return stdout.replace(
+    /^litellm: routing (?:Claude Code|Codex) through proxy at [^\r\n]+\r?\n/,
+    "",
+  );
+}
+
 export function toJsonSchemaObject(schema: Schema.Top): unknown {
   const document = Schema.toJsonSchemaDocument(Schema.toType(schema), {
     onExcessProperty: "error",

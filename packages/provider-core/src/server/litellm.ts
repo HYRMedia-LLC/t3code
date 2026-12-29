@@ -3,6 +3,7 @@
  * for its key during a session. Codex and OpenCode get their key and models
  * from `lite <harness>` at launch.
  */
+import { TextGenerationError } from "@t3tools/contracts/git";
 import {
   isCategorizedLiteLLMRequestTag,
   parseLiteLLMRequestTags,
@@ -602,34 +603,33 @@ const servesRequestedModel = (
 // Settings default to direct-provider model names that a gateway may not serve.
 const withGatewayModels = (
   textGeneration: ProviderTextGeneration,
-  snapshot: ManagedServerProvider,
-  servesModel: LiteLLMLauncherSpec<unknown>["servesModel"],
+  resolve: (
+    selection: ModelSelection,
+    operation: keyof ProviderTextGeneration,
+  ) => Effect.Effect<ModelSelection, TextGenerationError>,
 ): ProviderTextGeneration => {
   const onGatewayModel =
     <I extends { readonly modelSelection: ModelSelection }, A, E>(
+      operation: keyof ProviderTextGeneration,
       run: (input: I) => Effect.Effect<A, E>,
     ) =>
     (input: I) =>
-      snapshot.getSnapshot.pipe(
-        Effect.flatMap(({ models }) => {
-          const listed = servesRequestedModel(models, input.modelSelection.model, servesModel);
-          const fallback = models[0];
-          return run(
-            listed || fallback === undefined
-              ? input
-              : { ...input, modelSelection: { ...input.modelSelection, model: fallback.slug } },
-          );
-        }),
+      resolve(input.modelSelection, operation).pipe(
+        Effect.flatMap((modelSelection) => run({ ...input, modelSelection })),
       );
   return {
     generateTranscriptionPostProcessing: onGatewayModel(
+      "generateTranscriptionPostProcessing",
       textGeneration.generateTranscriptionPostProcessing,
     ),
-    generateCommitMessage: onGatewayModel(textGeneration.generateCommitMessage),
-    generatePrContent: onGatewayModel(textGeneration.generatePrContent),
-    generateBranchName: onGatewayModel(textGeneration.generateBranchName),
-    generateThreadTitle: onGatewayModel(textGeneration.generateThreadTitle),
-    generateReviewGuide: onGatewayModel(textGeneration.generateReviewGuide),
+    generateCommitMessage: onGatewayModel(
+      "generateCommitMessage",
+      textGeneration.generateCommitMessage,
+    ),
+    generatePrContent: onGatewayModel("generatePrContent", textGeneration.generatePrContent),
+    generateBranchName: onGatewayModel("generateBranchName", textGeneration.generateBranchName),
+    generateThreadTitle: onGatewayModel("generateThreadTitle", textGeneration.generateThreadTitle),
+    generateReviewGuide: onGatewayModel("generateReviewGuide", textGeneration.generateReviewGuide),
   };
 };
 
@@ -855,15 +855,48 @@ export const withLiteLLMLauncher = <Config, R, UsageR>(
 
     const instance = yield* driver.create({ ...input, config, launchGeneration });
     yield* Deferred.succeed(innerSnapshot, instance.snapshot);
-    const snapshot = wrapSnapshot(instance.snapshot, status, freshStatus, (current, liteStatus) =>
+    const applyStatus = (current: ServerProvider, liteStatus: LiteLLMStatus) =>
       applyLiteLLMStatus(
         current,
         liteStatus,
         spec.gatewayModelCapabilities,
         spec.gatewayModelSlug,
         spec.listedModelGatewayId,
-      ),
-    );
+      );
+    const snapshot = wrapSnapshot(instance.snapshot, status, freshStatus, applyStatus);
+    const resolveGenerationModel = Effect.fn("LiteLLM.resolveGenerationModel")(function* (
+      selection: ModelSelection,
+      operation: keyof ProviderTextGeneration,
+    ) {
+      const gateway = yield* status;
+      if (gateway.models === undefined) return selection;
+      const { model, instanceId } = selection;
+      const current = applyStatus(yield* instance.snapshot.getSnapshot, gateway);
+      // Claude also lists custom aliases. OpenCode can run explicitly selected direct models.
+      if (
+        (spec.gatewayModelCapabilities !== undefined ||
+          (spec.listedModelGatewayId && spec.listedModelGatewayId(model) === undefined)) &&
+        servesRequestedModel(current.models, model, spec.servesModel)
+      )
+        return selection;
+      const onGateway = (candidate: ServerProviderModel) => candidate.gateway === "litellm";
+      let models = current.models.filter(onGateway);
+      // The gateway list can change before the harness finishes syncing its own catalog.
+      if (models.length === 0 && gateway.models.length > 0) {
+        models = applyStatus(yield* instance.snapshot.refresh, gateway).models.filter(onGateway);
+      }
+      if (models.some((candidate) => candidate.slug === model)) return selection;
+      const replacement =
+        models.find((candidate) => spec.servesModel?.(candidate, model)) ?? models[0];
+      if (!replacement) {
+        return yield* new TextGenerationError({
+          operation,
+          detail:
+            "This provider has no models that match the LiteLLM gateway. Refresh the provider in Settings and try again.",
+        });
+      }
+      return { instanceId, model: replacement.slug };
+    });
     const auth = yield* makeLiteLLMAuth({
       instanceId: input.instanceId,
       environment: processEnv,
@@ -917,7 +950,7 @@ export const withLiteLLMLauncher = <Config, R, UsageR>(
       invalidateCaches: Ref.set(cached, undefined).pipe(
         Effect.andThen(instance.invalidateCaches ?? Effect.void),
       ),
-      textGeneration: withGatewayModels(instance.textGeneration, snapshot, spec.servesModel),
+      textGeneration: withGatewayModels(instance.textGeneration, resolveGenerationModel),
       orchestrationAdapter: {
         ...adapter,
         launchGeneration,

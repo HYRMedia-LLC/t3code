@@ -27,6 +27,7 @@ import { codexAppServerEnvironment, probeCodexCliVersion } from "../provider/Cod
 import * as TextGenerationOperations from "@t3tools/provider-core/server/textGenerationOperations";
 import {
   normalizeCliError,
+  stripLiteLLMRoutingNotice,
   toJsonSchemaObject,
 } from "@t3tools/provider-core/server/textGenerationUtils";
 import {
@@ -253,9 +254,9 @@ export const makeCodexTextGeneration = Effect.fn("makeCodexTextGeneration")(func
     );
     if (Option.isNone(listed)) return yield* failed("timeout");
     if (listed.value.exitCode !== 0) return yield* failed("exit");
-    const servers = yield* decodeCodexMcpServers(listed.value.stdout).pipe(
-      Effect.catch((cause) => failed("decode", cause)),
-    );
+    const servers = yield* decodeCodexMcpServers(
+      stripLiteLLMRoutingNotice(listed.value.stdout),
+    ).pipe(Effect.catch((cause) => failed("decode", cause)));
     return servers.filter((server) => server.enabled).map((server) => server.name);
   });
 

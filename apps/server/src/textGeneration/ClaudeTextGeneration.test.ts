@@ -287,17 +287,19 @@ it.layer(layerClaudeTextGenerationTest)("ClaudeTextGeneration", (it) => {
     }).pipe(Effect.scoped),
   );
 
-  it.effect("runs Claude text generation with the configured CLAUDE_CONFIG_DIR", () =>
+  it.effect("generates a title through LiteLLM with the configured CLAUDE_CONFIG_DIR", () =>
     Effect.gen(function* () {
       const path = yield* Path.Path;
       const claudeConfigDir = path.join(process.cwd(), ".claude-work-test");
       return yield* withFakeClaudeEnv(
         {
-          output: JSON.stringify({
-            structured_output: {
-              title: "Use Claude home",
-            },
-          }),
+          output:
+            "litellm: routing Claude Code through proxy at https://gateway.example\n" +
+            JSON.stringify({
+              structured_output: {
+                title: "Use Claude home",
+              },
+            }),
           configDirMustBe: claudeConfigDir,
           claudeConfig: { homePath: claudeConfigDir },
         },
@@ -381,10 +383,12 @@ it.layer(layerClaudeTextGenerationTest)("ClaudeTextGeneration", (it) => {
 
   it.effect("reports the stdout error over a stderr notice when the Claude CLI fails", () => {
     const apiError = "API Error: 400 Model blocked by guardrail: 4 endpoints excluded";
-    const wrapperNotice = "Using the OpenRouter credential from the global credential file.";
+    const wrapperNotice = "Using the configured proxy.";
     return withFakeClaudeEnv(
       {
-        output: JSON.stringify({ is_error: true, api_error_status: 400, result: apiError }),
+        output:
+          "litellm: routing Claude Code through proxy at https://gateway.example\n" +
+          JSON.stringify({ is_error: true, api_error_status: 400, result: apiError }),
         stderr: wrapperNotice,
         exitCode: 1,
       },
