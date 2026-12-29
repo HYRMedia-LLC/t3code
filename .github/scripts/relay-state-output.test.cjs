@@ -25,7 +25,15 @@ function runStep(stdout, exitCode = 0) {
   try {
     const result = spawnSync(
       "bash",
-      ["-c", 'npx() { printf "%s\\n" "$FIXTURE_STDOUT"; return "$FIXTURE_EXIT"; }\n' + script],
+      [
+        "-c",
+        `vp() {
+          [[ "$*" == "exec -- alchemy state read T3CodeRelay/prod/PublishClientConfig --backend cloudflare --log-level error --no-input" ]] || return 1
+          printf "%s\\n" "$FIXTURE_STDOUT"
+          return "$FIXTURE_EXIT"
+        }
+        ` + script,
+      ],
       {
         encoding: "utf8",
         env: {

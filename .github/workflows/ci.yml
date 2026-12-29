@@ -38,6 +38,7 @@ jobs:
       test_server: ${{ steps.detect.outputs.test_server }}
       rust: ${{ steps.detect.outputs.rust }}
       release_smoke: ${{ steps.detect.outputs.release_smoke }}
+      ghostty: ${{ steps.detect.outputs.ghostty }}
       mobile_native: ${{ steps.detect.outputs.mobile_native }}
     steps:
       # Only the package manifests the script reads to build the dependency graph.
@@ -59,6 +60,51 @@ jobs:
       - name: Detect affected jobs
         id: detect
         uses: ./.github/actions/ci-changes
+
+  # Always runs, and only reads: a fork archive ships only when the fork's own CI built it.
+  fork_archives:
+    name: Fork archives
+    runs-on: blacksmith-2vcpu-ubuntu-2404
+    timeout-minutes: 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          fetch-depth: 2
+          sparse-checkout: |
+            /.github/scripts/fork-archives.cjs
+            /apps/*/deps/
+            /packages/audio-cpp/src/runtime.ts
+          sparse-checkout-cone-mode: false
+
+      - name: Require archives to come from the fork's CI
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node .github/scripts/fork-archives.cjs
+
+  # Rebuilds the vendored terminal libraries from the pinned Ghostty revision, only when they change:
+  # nobody can review a binary, so the committed ones must be what the source gives.
+  ghostty:
+    name: Ghostty binaries
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.ghostty != 'false' }}
+    # Zig 0.17 crashes on Blacksmith's runners.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          sparse-checkout: |
+            /.github/scripts/ghostty-binaries.sh
+            /native/libghostty-vt/
+            /packages/terminal-ghostty/src/vendor/
+            /apps/web/scripts/
+            /apps/mobile/modules/t3-terminal/
+          sparse-checkout-cone-mode: false
+
+      - name: Rebuild and compare
+        run: bash .github/scripts/ghostty-binaries.sh
 
   # Lint and the desktop build each get a runner so they run side by side.
   # Lint always runs: it formats every file, docs included, and type checks
@@ -86,7 +132,8 @@ jobs:
           export GIT_TERMINAL_PROMPT=0
           git init -q .
           git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
-          fetch() { git fetch --no-tags --depth=1 origin "$GITHUB_SHA"; }
+          # A hung HTTPS fetch otherwise consumes the whole job without reaching the retries.
+          fetch() { timeout -k 5 45 git fetch --no-tags --depth=1 origin "$GITHUB_SHA"; }
           fetch || { sleep 5 && fetch; } || { sleep 10 && fetch; }
           git sparse-checkout set --no-cone --stdin <<< "$SPARSE_PATTERNS"
           git -c checkout.workers=0 checkout --detach FETCH_HEAD
@@ -1049,6 +1096,8 @@ jobs:
     needs:
       [
         changes,
+        fork_archives,
+        ghostty,
         lint,
         build,
         test,
@@ -1105,9 +1154,19 @@ jobs:
               gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$RUNNER_TEMP/$1.zip" &&
               unzip -tq "$RUNNER_TEMP/$1.zip"
           }
+          # Wait for each PID: a bare `wait` succeeds even when a check failed.
+          pids=()
           for name in "${required[@]}"; do
-            readable "$name" || { sleep 2 && readable "$name"; } || { sleep 5 && readable "$name"; } || {
-              echo "::error::Measurement artifact $name is missing or unreadable."
-              exit 1
-            }
+            (
+              readable "$name" || { sleep 2 && readable "$name"; } || { sleep 5 && readable "$name"; } || {
+                echo "::error::Measurement artifact $name is missing or unreadable."
+                exit 1
+              }
+            ) &
+            pids+=("$!")
           done
+          failed=0
+          for pid in "${pids[@]}"; do
+            wait "$pid" || failed=1
+          done
+          exit "$failed"

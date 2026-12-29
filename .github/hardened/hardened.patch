@@ -47,18 +47,17 @@ index e066dbeec3..2857370ff4 100644
  }
  
 diff --git a/apps/desktop/src/app/DesktopStatePaths.ts b/apps/desktop/src/app/DesktopStatePaths.ts
-index 006dd97092..10cd300925 100644
 --- a/apps/desktop/src/app/DesktopStatePaths.ts
 +++ b/apps/desktop/src/app/DesktopStatePaths.ts
-@@ -16,7 +16,7 @@ export function resolveDesktopBaseDir(input: {
+@@ -16,7 +16,7 @@
    readonly t3Home: Option.Option<string>;
  }): string {
-   return Option.getOrElse(normalizeConfiguredBaseDir(input.t3Home), () =>
--    input.joinPath(input.homeDirectory, ".t3"),
-+    input.joinPath(input.homeDirectory, ".t3-hyr"),
-   );
- }
- 
+   const configured = normalizeConfiguredBaseDir(input.t3Home);
+-  if (Option.isNone(configured)) return input.joinPath(input.homeDirectory, ".t3");
++  if (Option.isNone(configured)) return input.joinPath(input.homeDirectory, ".t3-hyr");
+   const baseDir = configured.value;
+   // Same rule as the server's resolveBaseDir, or the two would keep their state in different folders.
+   if (baseDir === "~") return input.homeDirectory;
 diff --git a/apps/desktop/src/app/DesktopUserData.ts b/apps/desktop/src/app/DesktopUserData.ts
 index a96d98c69e..284d174e14 100644
 --- a/apps/desktop/src/app/DesktopUserData.ts
