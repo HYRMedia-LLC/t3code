@@ -670,6 +670,8 @@ it.live("puts restored folders back when a later folder's restore fails", () =>
       assert.deepEqual(recorded.runs, ["completed", "completed"]);
       assert.deepEqual(recorded.checkpoints.api, { 0: "ready", 1: "ready", 2: "ready" });
 
+      // Let the next preflight pass. The rollback hook recreates the lock during restore.
+      yield* thread.fileSystem.remove(lock);
       // The provider went back on each attempt, so the last one leaves the thread there too.
       const requestId = CommandId.make("command:rewind-final");
       yield* thread.rewind(1, requestId, true);
