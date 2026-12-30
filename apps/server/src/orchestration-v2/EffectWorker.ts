@@ -629,6 +629,7 @@ export const layerExecutor: Layer.Layer<
                 checkpointId: effect.request.checkpointId,
                 scopeId: effect.request.scopeId,
                 requestId: effect.commandId,
+                requestedAt: DateTime.makeUnsafe(effect.createdAt),
                 finalAttempt: !willRetry,
                 ...(effect.request.restoreFiles === undefined
                   ? {}

@@ -117,6 +117,7 @@ export interface CheckpointRollbackServiceV2Shape {
     readonly restoreFiles?: boolean;
     /** The rewind command: names the request when repositories are reported as left unrestored. */
     readonly requestId?: CommandId;
+    readonly requestedAt?: DateTime.Utc;
     /** No retry follows, so a failed file restore still records the provider's rewind. */
     readonly finalAttempt?: boolean;
   }) => Effect.Effect<void, CheckpointRollbackExecutionError>;
@@ -190,6 +191,7 @@ export const layer: Layer.Layer<
       readonly scopeId: CheckpointScopeId;
       readonly restoreFiles?: boolean;
       readonly requestId?: CommandId;
+      readonly requestedAt?: DateTime.Utc;
       readonly finalAttempt?: boolean;
     }) {
       // A leftover folder set aside for a new checkout, kept until the session opens: the
@@ -573,7 +575,12 @@ export const layer: Layer.Layer<
       // The provider has already dropped the turns. Without a retry to finish the job, the thread
       // must drop them too, or its next turn continues a history the provider no longer has.
       const restoring = restoreFiles
-        ? checkpoints.restore({ targets: restoreTargets, scopes: [scope, ...ownTargets] })
+        ? checkpoints.restore({
+            targets: restoreTargets,
+            scopes: [scope, ...ownTargets],
+            ...(input.requestId === undefined ? {} : { requestId: input.requestId }),
+            ...(input.requestedAt === undefined ? {} : { requestedAt: input.requestedAt }),
+          })
         : Effect.void;
       const restored =
         input.finalAttempt === true
